@@ -216,35 +216,35 @@ data = Data(filename, verbose=False)
 data.build_firing(dt=0.02) # build firing rate (spike counts in 20 ms bins, LARGE BIN for speed)
 data.restrict_to_region('VISp', verbose=False)
 
-# %%
-for i, f in enumerate(dataset['files']):
-    try:
-        data = Data(f, verbose=False)
-        if 'protocol-3' not in data.protocols:
-            print('file %i/%i: %s, no protocol-3' % (i+1, len(dataset['files']), os.path.basename(f)))
-            continue
-        data.build_firing(dt=0.02) # build firing rate (spike counts in 20 ms bins, LARGE BIN for speed)
-        data.restrict_to_region('VISp', verbose=False)
-        episodes = EpisodeData(data,
-                            quantities=['firing'],
-                            dt_sampling=10,
-                            protocol_name='protocol-3') # static gratings, 2 orientations, 2 s each
-        static = dict(t=episodes.t, window=[0, 0.5], baseline=[-0.5, 0])
-        X, y = episodes.firing, getattr(episodes, 'angle') # or 'Image-ID' for natural images
-        responsive, _ = decoding.responsive_neurons(episodes, quantity='firing',
-                                                    interval_pre=[-0.5, 0],
-                                                    interval_post=[0, 0.5])
-        res_resp = decoding.cross_validated_decoding(X[:, responsive, :], y, **static)
-        print('file %i/%i: %s \n     --> accuracy, responsive only: %.2f' % (i+1, len(dataset['files']), os.path.basename(f), res_resp['accuracy']))
-    except Exception as e:
-        print('file %i/%i: %s \n     --> error: %s' % (i+1, len(dataset['files']), os.path.basename(f), str(e)))
+# # %%
+# for i, f in enumerate(dataset['files']):
+#     try:
+#         data = Data(f, verbose=False)
+#         if 'protocol-3' not in data.protocols:
+#             print('file %i/%i: %s, no protocol-3' % (i+1, len(dataset['files']), os.path.basename(f)))
+#             continue
+#         data.build_firing(dt=0.02) # build firing rate (spike counts in 20 ms bins, LARGE BIN for speed)
+#         data.restrict_to_region('VISp', verbose=False)
+#         episodes = EpisodeData(data,
+#                             quantities=['firing'],
+#                             dt_sampling=10,
+#                             protocol_name='protocol-3') # static gratings, 2 orientations, 2 s each
+#         static = dict(t=episodes.t, window=[0, 0.5], baseline=[-0.5, 0])
+#         X, y = episodes.firing, getattr(episodes, 'angle') # or 'Image-ID' for natural images
+#         responsive, _ = decoding.responsive_neurons(episodes, quantity='firing',
+#                                                     interval_pre=[-0.5, 0],
+#                                                     interval_post=[0, 0.5])
+#         res_resp = decoding.cross_validated_decoding(X[:, responsive, :], y, **static)
+#         print('file %i/%i: %s \n     --> accuracy, responsive only: %.2f' % (i+1, len(dataset['files']), os.path.basename(f), res_resp['accuracy']))
+#     except Exception as e:
+#         print('file %i/%i: %s \n     --> error: %s' % (i+1, len(dataset['files']), os.path.basename(f), str(e)))
 
 # %%
 data = Data(filename, verbose=False)
 data.build_firing(dt=0.02) # build firing rate (spike counts in 20 ms bins, LARGE BIN for speed)
 data.restrict_to_region('VISp', verbose=False)
 episodes = EpisodeData(data,
-                    quantities=['firing'],
+                    quantities=['firing', 'running'],
                     dt_sampling=10,
                     protocol_name='protocol-3') # static gratings, 2 orientations, 2 s each
 static = dict(t=episodes.t, window=[0, 0.5], baseline=[-0.5, 0])
@@ -269,6 +269,31 @@ for zscore in [False, True]:
 null = decoding.shuffle_test(X[:, responsive, :], y, n_shuffles=100, **static)
 fig, _ = decoding.plots.real_vs_shuffled(null, chance=res_resp['chance'])
 save(fig, 'Npx_real-vs-shuffled')
+
+# %%
+speed = decoding.window_average(episodes.running, episodes.t, [0, 2])
+states = decoding.state_labels(speed, 
+                                rest_max=1e-5, 
+                                run_min=1e-5) # cm/s, '' in between
+print({s: np.sum(states==s) for s in ['rest', 'run', '']})
+
+res_states = decoding.decoding_per_group(X[:, responsive, :], y, states, 
+                            min_trials=3, n_draws=50, **static)
+print('stimuli dropped:', res_states['dropped'], ', n_train:', res_states['n_train'])
+print({g: '%.2f' % a.mean() for g, a in res_states['within'].items()})
+print({k: '%.2f' % a.mean() for k, a in res_states['cross'].items()})
+fig, _ = decoding.plots.per_group(res_states,
+                        states=states)
+save(fig, 'Npx_rest-vs-run')
+
+# %%
+cond = states=='rest'
+zscore = False
+fig, _ = decoding.plots.representations(X[:, responsive, :][cond,:,:], y[cond],
+                            # order='preferred', 
+                            label='zscore Rate' if zscore else 'Rate (Hz)', 
+                            zscore=zscore,
+                            **static)
 
 # %%
 timecourse = dict(t=episodes.t, window=[-1, 3], baseline=[-0.5, 0], dt_bin=0.05)
