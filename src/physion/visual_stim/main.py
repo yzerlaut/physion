@@ -666,6 +666,14 @@ class multiprotocol(visual_stim):
                         self.experiment[key].append(None)
                 self.experiment['protocol_id'].append(IS)
 
+        if ('interstim-color-from-subprotocols' in protocol) and\
+                protocol['interstim-color-from-subprotocols']:
+            # blank screen color of the subprotocol of each episode
+            #   -> used around that episode (prestim/interstim/poststim) by the movie
+            #      (see "blank_color_at" below), instead of the global blank color
+            self.experiment['interstim-color'] = [\
+                    self.STIM[IS].blank_color for IS in self.experiment['protocol_id']]
+
         #############################################
         ###    ======     SHUFFLING ?      =====  ### 
         #############################################
@@ -763,6 +771,31 @@ class multiprotocol(visual_stim):
 #####################################
 ##  ----  BUILDING STIMULI  --- #####
 #####################################
+
+def blank_color_at(cls, t, index):
+    """
+    color of the blank screen at time "t", before episode "index"
+        (index = number of episodes started at "t", i.e. the next episode)
+
+    the global "presentation-blank-screen-color", unless the experiment has an
+    "interstim-color" per episode (multiprotocol with "interstim-color-from-subprotocols"):
+        - prestim: color of the first episode
+        - interstim: color of the previous episode in the first half of the
+                     interstim, of the next episode in the second half
+        - poststim: color of the last episode
+    """
+    if 'interstim-color' not in cls.experiment:
+        return cls.blank_color
+    colors = cls.experiment['interstim-color']
+    if index<=0:
+        return colors[0]
+    elif index>=len(colors):
+        return colors[-1]
+    elif t>=0.5*(cls.experiment['time_stop'][index-1]+\
+                    cls.experiment['time_start'][index]):
+        return colors[index]
+    else:
+        return colors[index-1]
 
 def init_bg_image(cls, index,
                   screen_id=None):

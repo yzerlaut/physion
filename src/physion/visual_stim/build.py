@@ -330,6 +330,7 @@ if __name__=='__main__':
 
             # prepare the movie files (lossless, one per screen, see movie.py)
             from physion.visual_stim.movie import MovieWriter, FrameTable
+            from physion.visual_stim.main import blank_color_at
             nScreens = Stim.screen['nScreens']
             out = []
             for s in range(nScreens):
@@ -371,7 +372,7 @@ if __name__=='__main__':
                     episode = index
                 else:
                     data = Stim.gamma_correction(\
-                                Stim.blank_color+\
+                                blank_color_at(Stim, t, index)+\
                                     Stim.get_null_image())
                     episode = -1
 
