@@ -198,6 +198,18 @@ def MUA_chunk(band, channel_groups, resampling_factor):
     return func
 
 
+def get_contact_positions(siRec):
+    """ contact positions (um) of the recording channels, dict with "x" and "y" arrays """
+    contact_vector = siRec.get_property('contact_vector') # older spikeinterface versions
+    if contact_vector is not None:
+        return contact_vector
+    elif siRec.has_probe():
+        locations = siRec.get_channel_locations()
+        return {'x':locations[:,0], 'y':locations[:,1]}
+    else:
+        return None
+
+
 def add_ephys(nwbfile, args,
             metadata=None,
             LFP_BAND = [0.5, 300.0],
@@ -230,7 +242,13 @@ def add_ephys(nwbfile, args,
                            stream_name=args.stream_name)
 
     #   load the probe info
+    #   (recent spikeinterface (0.105) attaches the probe to the recording,
+    #       the "probes_info" annotation is only there for older versions)
     probes = siRec.get_annotation('probes_info')
+    if probes is None:
+        if not siRec.has_probe():
+            raise ValueError('no probe information found in the settings.xml of %s' % args.NPX_folder)
+        probes = [p.annotations for p in siRec.get_probegroup().probes]
 
     #       [!!] for later:
     # for probe in probes: 
@@ -277,7 +295,7 @@ def add_ephys(nwbfile, args,
     electrode_group, all_electrodes = add_electrode_table(nwbfile, device, probe,
             channel_ids,
             [probe_channel_ids.index(c) for c in channel_ids],
-            contact_positions=siRec.get_property('contact_vector'))
+            contact_positions=get_contact_positions(siRec))
 
     add_landmarks_table(nwbfile)
 
