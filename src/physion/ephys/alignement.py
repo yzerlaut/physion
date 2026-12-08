@@ -75,6 +75,11 @@ def load_OpenEphys(rec,
     # build the time array from the set of events
     SN, TTL = build_ttl_from_events(State, Sample)
 
+    # we substract the first sample number
+    i0 = rec.continuous[PROBE_NAME].sample_numbers[0] 
+    SN = SN - i0
+    pulse_onsets = pulse_onsets - i0
+    
     return pulse_onsets, SN, TTL 
 
 # def find_sampling_match(t, nidaq_Onsets, ephys_Onsets,

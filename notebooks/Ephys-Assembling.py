@@ -28,10 +28,11 @@ import spikeinterface.full as si
 import physion.utils.plot_tools as pt
 pt.set_style('dark')
 
-datafolder = os.path.expanduser('~/DATA/2026_08_04').replace('/', os.path.sep)
+datafolder = os.path.expanduser('~/DATA/Sally/2026_12_05/NDNF_015').replace('/', os.path.sep)
+datafolder = os.path.expanduser('Z:/2026_11_25/SST_552/2026_11_25').replace('/', os.path.sep)
 
 INTERPROTOCOL_WINDOW = 10. # 
-ELECTRODE_RANGE = [0,200]
+ELECTRODE_RANGE = [0,384]
 PROBE_NAME = 'ProbeA'
 STREAM_NAME='Record Node 101#OneBox-100.%s' % PROBE_NAME
 EXP = 1 # 
