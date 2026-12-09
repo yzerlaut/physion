@@ -109,16 +109,22 @@ def find_template_of_cluster(cluster_id, data):
     using:
         spike_templates.npy --> template ID for every detected spike (not rewritten by Phy)
         spike_clusters.npy  --> cluster ID for every detected spike (**rewritten** by Phy)
+
+    returns the template waveform (time, channel) of the cluster
+
+    a cluster merged in Phy gathers spikes from several kilosort templates:
+        -> we return the spike-count-weighted average of those templates
     """
-    values =  np.unique(
+    values, counts =  np.unique(
         data['spike_templates'][\
-            data['spike_clusters']==cluster_id])
-    if len(values)==1:
-        return values[0]
-    else:
-        print()
-        print(' [!!]  cluster %i does not have a single matching template: %s ' % (cluster_id, values))
-        print()
+            data['spike_clusters']==cluster_id],
+        return_counts=True)
+    if len(values)>1:
+        print('   [i] cluster %i is a merge of templates %s (spike counts: %s)'\
+                % (cluster_id, values, counts),
+              '--> using their spike-count-weighted average')
+    return np.average(data['templates'][values, :, :],
+                      axis=0, weights=counts)
 
 
 def fetch_good_units(data):
@@ -136,13 +142,10 @@ def fetch_good_units(data):
         spk_time_indices = data['spike_times'][\
                         data['spike_clusters']==cluster_id]
 
-        # we find its spike template:
-        template_id = find_template_of_cluster(cluster_id, data)
-
         # put in storage lists:
         spike_time_indices.append(spk_time_indices)
-        templates.append(\
-            data['templates'][template_id, :, :])
+        # we find its spike template:
+        templates.append(find_template_of_cluster(cluster_id, data))
 
     templates = np.array(templates)
 
