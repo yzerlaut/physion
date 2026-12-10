@@ -164,9 +164,9 @@ def build_stim_from_recording(protocol, stored_images={}, verbose=True):
                         for key, img in stored_images.items()\
                             if key.startswith(prefix) and key[len(prefix):].isdigit()}
             stim.set_stored_images(images)
-            if verbose:
-                print(' [!!] protocol %i: image files not available' % protocol_id)
-                print('      --> using the %i images stored in the recording [!!]' % len(images))
+            # (using the images stored in the recording is the default: no message)
+            if verbose and len(images)==0:
+                print(' [!!] protocol %i: no image stored in the recording [!!]' % protocol_id)
     return Stim
 
 
