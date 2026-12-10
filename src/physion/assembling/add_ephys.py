@@ -228,15 +228,6 @@ def add_ephys(nwbfile, args,
         raise ImportError('the ephys dependencies are missing -> pip install "physion[ephys]"') from e
 
 
-    #   create the device 
-    device = nwbfile.create_device(
-                        name="Neuropixels OneBox",
-                        description="Neuropixels 2.0 probes with OneBox System\n"+\
-                    "  recorded in the folder **%s**\n" % args.NPX_folder+\
-                "  aligned to NIDAQ with samples: nStart=%i, nStop=%i, " % (args.nStart, args.nStop),
-                        manufacturer='imec',
-                    )
-
     #   load the open-ephys data:
     siRec = read_openephys(args.NPX_folder,
                            stream_name=args.stream_name)
@@ -255,10 +246,8 @@ def add_ephys(nwbfile, args,
     # rec = rec.set_probe(probe, group_mode="by_shank")
     probe = probes[0]
 
-    # restrict to protocol
-    siRec = siRec.frame_slice(start_frame=args.nStart, 
-                              end_frame=args.nStop)
-
+    # timestamps over the full aligned window [nStart, nStop]
+    #   (this defines the NIdaq <-> ephys sample relationship)
     if not hasattr(args, 'tstop_NIdaq'):
         print()
         print(50*'-')
@@ -271,6 +260,38 @@ def add_ephys(nwbfile, args,
     else:
         timestamps = np.linspace(0, args.tstop_NIdaq,
                                  args.nStop-args.nStart)
+
+    # if the ephys recording stopped before the end of the NIdaq recording,
+    #   we keep only the recorded part (and the corresponding timestamps)
+    nEnd = min(args.nStop, siRec.get_num_samples())
+    if nEnd<args.nStop:
+        print()
+        print(50*'-')
+        print(' [!!]  ephys recording stopped before the end of the NIdaq recording')
+        print('         --> keeping only the recorded part: %.1fs / %.1fs ' % (
+                    timestamps[nEnd-args.nStart-1], timestamps[-1]))
+        print(50*'-')
+        print()
+        timestamps = timestamps[:nEnd-args.nStart]
+
+    #   create the device
+    description = "Neuropixels 2.0 probes with OneBox System\n"+\
+            "  recorded in the folder **%s**\n" % args.NPX_folder+\
+            "  aligned to NIDAQ with samples: nStart=%i, nStop=%i, " % (args.nStart, args.nStop)
+    if nEnd<args.nStop:
+        description += "\n  [!!] ephys recording stopped before the end of the NIDAQ recording:"+\
+            " data truncated at sample nEnd=%i (%i samples missing)," % (nEnd, args.nStop-nEnd)+\
+            " i.e. data available until t=%.3fs (instead of t=%.3fs)" % (timestamps[-1],
+                    args.tstop_NIdaq if hasattr(args, 'tstop_NIdaq') else args.nStop-args.nStart-1)
+    device = nwbfile.create_device(
+                        name="Neuropixels OneBox",
+                        description=description,
+                        manufacturer='imec',
+                    )
+
+    # restrict to protocol
+    siRec = siRec.frame_slice(start_frame=args.nStart,
+                              end_frame=nEnd)
 
     # 1) 
     # ── restrict to electrode range and remove bad channels ─────────────────
@@ -322,8 +343,8 @@ def add_ephys(nwbfile, args,
             #     ---  Spike times  ---        #
             for unit_id, spk_time_indices in enumerate(spike_time_indices):
 
-                cond = (spk_time_indices>args.nStart) &\
-                            (spk_time_indices<args.nStop)
+                cond = (spk_time_indices>=args.nStart) &\
+                            (spk_time_indices<nEnd)
 
                 # we translate the into spike times
                 spike_times = [timestamps[s-args.nStart]\
