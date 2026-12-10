@@ -292,10 +292,18 @@ def add_locomotion(nwbfile, metadata, NIdaq_data, args):
 
 def add_optogenetics(nwbfile, metadata, NIdaq_data):
 
-    if 'Opto' in metadata['protocol']:
+    # the optogenetic stimulation is stored whenever the NIdaq records
+    #   the copy of the LED activation (independently of the protocol name)
+    try:
+        line_labels = np.array(metadata['NIdaq']['digital-inputs']['line-labels'])
+    except (KeyError, TypeError):
+        line_labels = np.array([])
+
+    if (NIdaq_data is not None) and\
+            ('copy-LED-optogenetics-activation' in line_labels):
 
         # find the channel that has the LED copy
-        chan = np.flatnonzero(np.array(metadata['NIdaq']['digital-inputs']['line-labels'])=='copy-LED-optogenetics-activation')[0]
+        chan = np.flatnonzero(line_labels=='copy-LED-optogenetics-activation')[0]
 
         led = nwbfile.create_device(name="LED",
                                     description=metadata['LED']['description'] if 'LED' in metadata else '',
