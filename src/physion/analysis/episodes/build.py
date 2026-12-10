@@ -148,10 +148,17 @@ class EpisodeData:
             print('  Number of episodes over the whole recording: %i/%i (with protocol condition)' % (np.sum(self.protocol_cond_in_full_data), len(self.protocol_cond_in_full_data)))
             print('  building episodes with %i modalities [...]' % len(quantities))
 
+        # the episode parameters: the stimulus series with one value per episode
+        #   (skipping the frame-level series, e.g. "Visual-Stim-Frames")
+        nEpisodes = full_data.nwbfile.stimulus['time_start'].data.shape[0]
+        episode_keys = [key for key in full_data.nwbfile.stimulus.keys()
+                if (len(full_data.nwbfile.stimulus[key].data.shape)==2) and\
+                    (full_data.nwbfile.stimulus[key].data.shape[0]==nEpisodes)]
+
         # find the parameter(s) varied within that specific protocol
         self.varied_parameters, self.fixed_parameters =  {}, {}
 
-        for key in full_data.nwbfile.stimulus.keys():
+        for key in episode_keys:
             if key not in ['frame_run_type', 'index', 'protocol_id',
                            'time_duration', 'time_start',
                            'time_start_realigned', 'time_stop',
@@ -216,7 +223,7 @@ class EpisodeData:
 
 
         # adding the parameters
-        for key in full_data.nwbfile.stimulus.keys():
+        for key in episode_keys:
             setattr(self, key, [])
 
         for q in QUANTITIES:
@@ -267,14 +274,14 @@ class EpisodeData:
                 # only succesful episodes in all modalities
                 for quantity, response in zip(QUANTITIES, RESPS):
                     getattr(self, quantity).append(response)
-                for key in full_data.nwbfile.stimulus.keys():
+                for key in episode_keys:
                     try:
                         getattr(self, key).append(full_data.nwbfile.stimulus[key].data[iEp,0])
                     except (IndexError, ValueError, TypeError) as be:
                         pass # we skip thise variable
 
         # transform stim params to np.array
-        for key in full_data.nwbfile.stimulus.keys():
+        for key in episode_keys:
             setattr(self, key, np.array(getattr(self, key)))
 
         for q in QUANTITIES:
