@@ -1,7 +1,8 @@
 # Demo Notebooks
 
-Get the [ Folder of demo datafiles ](https://instituteicm-my.sharepoint.com/:f:/g/personal/yann_zerlaut_icm-institute_org/IgDwyLQlMrXrQJvlkZUAUKsJAdK8O1S2X_5QEPDffxIIPJs?e=BEcmrR)
-and store it in `~/DATA/physion_Demo-Datasets`
+[![📂 Download the demo datafiles](https://img.shields.io/badge/📂_Demo_datafiles-Download-0078D4?style=for-the-badge&logo=microsoftonedrive&logoColor=white)](https://instituteicm-my.sharepoint.com/:f:/g/personal/yann_zerlaut_icm-institute_org/IgDwyLQlMrXrQJvlkZUAUKsJAdK8O1S2X_5QEPDffxIIPJs?e=BEcmrR)
+
+Download the folder and store it in `~/DATA/physion_Demo-Datasets`
 
 ## Usage 
 
