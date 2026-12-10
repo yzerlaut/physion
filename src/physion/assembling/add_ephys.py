@@ -23,8 +23,33 @@ def build_args_for_ephys(args, dataset, i, directory):
     args.kilosort_folder = os.path.join(directory,
                               'kilosort4_output', 'sorter_output')
    # to update, hard-coded for now ...
-    args.stream_name='Record Node 101#OneBox-100.ProbeA' 
- 
+    args.stream_name='Record Node 101#OneBox-100.ProbeA'
+
+
+def ephys_end_time(args, NIdaq_data):
+    """
+    if the ephys recording stopped before the end of the NIdaq recording,
+        returns the time (in the NIdaq time frame) of the last ephys sample
+        (same NIdaq <-> ephys relationship than in "add_ephys")
+    otherwise (or if it can not be determined) returns None
+    """
+    if (NIdaq_data is None) or not hasattr(args, 'nStop'):
+        return None
+    try:
+        from spikeinterface.extractors import read_openephys
+        n_samples = read_openephys(args.NPX_folder,
+                                   stream_name=args.stream_name).get_num_samples()
+    except Exception as e:
+        print(' [!!] could not read the ephys recording length (%s) [!!]' % e)
+        return None
+
+    if n_samples>=args.nStop:
+        return None
+    else:
+        tstop_NIdaq = len(NIdaq_data['analog'][0])*NIdaq_data['dt']
+        # timestamps = np.linspace(0, tstop_NIdaq, nStop-nStart), see "add_ephys"
+        return (n_samples-1-args.nStart)*tstop_NIdaq/(args.nStop-args.nStart-1)
+
 
 #######################################################
 # ── Electrode table and landmarks ───────────────────────

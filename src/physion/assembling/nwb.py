@@ -17,7 +17,8 @@ from physion.imaging.folders import session_imaging_folders
 
 from .subject import reformat_props, cleanup_keys, subject_template
 from .add_ophys import add_ophys # optical physiology
-from .add_ephys import build_args_for_ephys, add_ephys # electrophysiology
+from .add_ephys import build_args_for_ephys, add_ephys,\
+        ephys_end_time # electrophysiology
 from .realign_from_photodiode import realign_from_photodiode
 from .dataset import read_spreadsheet, read_metadata
 from .tools import build_subsampling_from_freq, StartTime_to_day_seconds
@@ -409,6 +410,14 @@ def add_visual_stimulation(nwbfile, metadata, NIdaq_data, args):
                     metadata['%s_realigned' % key] = np.delete(metadata['%s_realigned' % key], args.exclude_episodes)
                 episode_indices = np.delete(episode_indices, args.exclude_episodes)
 
+            if args.max_episode>0:
+                # only the episodes before "max_episode" (index in the protocol)
+                keep = np.flatnonzero(episode_indices<args.max_episode)
+                print('=> keeping only the first %i episodes of the protocol' % args.max_episode)
+                for key in ['time_start', 'time_stop']:
+                    metadata['%s_realigned' % key] = metadata['%s_realigned' % key][keep]
+                episode_indices = episode_indices[keep]
+
             if NIdaq_data is not None:
                 # if the recording was stopped before the end of the protocol,
                 #   we stop one episode before the last episode start (it might be truncated)
@@ -443,6 +452,21 @@ def add_visual_stimulation(nwbfile, metadata, NIdaq_data, args):
                                     durations_forced=durations_forced,
                                     verbose=args.verbose)
             episode_indices = metadata['realigned_episode_indices']
+
+        # Neuropixels recording stopped before the end of the NIdaq recording:
+        #   we keep only the episodes that end before the last ephys sample
+        if success and ('Neuropixels' in metadata) and metadata['Neuropixels']:
+            t_end_ephys = ephys_end_time(args, NIdaq_data)
+            if (t_end_ephys is not None) and (len(metadata['time_stop_realigned'])>0)\
+                    and (metadata['time_stop_realigned'][-1]>t_end_ephys):
+                keep = np.flatnonzero(np.array(metadata['time_stop_realigned'])<=t_end_ephys)
+                print('=> Ephys recording stopped before the end of the protocol (at t=%.1fs):' % t_end_ephys)
+                print('      keeping n=%i episodes over the %i realigned' % (len(keep),
+                                                    len(metadata['time_stop_realigned'])))
+                for key in ['time_start', 'time_stop']:
+                    metadata['%s_realigned' % key] = np.array(metadata['%s_realigned' % key])[keep]
+                episode_indices = np.array(episode_indices)[keep]
+                metadata['realigned_episode_indices'] = episode_indices
 
         if success:
             timestamps = metadata['time_start_realigned']
@@ -869,36 +893,6 @@ def add_neuropixels(nwbfile, metadata, NIdaq_data, args):
         add_ephys(nwbfile, args,
                     metadata=metadata)
 
-    """
-    if metadata['EphysVm'] and ('EphysVm' in args.modalities):
-    
-        if args.verbose:
-            print('=> Storing Vm signal for "%s" [...]' % args.datafolder)
-            
-        vm = pynwb.TimeSeries(name='Vm-Signal',
-                              description='gain 1 on Multiclamp',
-                              data = NIdaq_data['analog'][iElectrophy],
-                              starting_time=0.,
-                              unit='mV',
-                              rate=float(metadata['NIdaq-acquisition-frequency']))
-        nwbfile.add_acquisition(vm)
-        iElectrophy += 1
-
-    if metadata['EphysLFP'] and ('EphysLFP' in args.modalities):
-    
-        if args.verbose:
-            print('=> Storing LFP signal for "%s" [...]' % args.datafolder)
-            
-        lfp = pynwb.TimeSeries(name='LFP-Signal',
-                               description='gain 100 on Multiclamp',
-                               data = np.reshape(NIdaq_data['analog'][iElectrophy],
-                                                 (len(NIdaq_data['analog'][iElectrophy]),1)),
-                               starting_time=0.,
-                               unit='mV',
-                               rate=float(metadata['NIdaq-acquisition-frequency']))
-        nwbfile.add_acquisition(lfp)
-    """
-
 
 #################################################
 ####         Calcium Imaging              #######
@@ -1049,6 +1043,7 @@ if __name__=='__main__':
 
         filename, directory = args.datafolder, os.path.dirname(args.datafolder)
         dataset, subjects, _ = read_spreadsheet(filename)
+        cli_exclude_episodes, cli_max_episode = args.exclude_episodes, args.max_episode
         if args.destination_folder=='':
             args.destination_folder = os.path.join(directory, 'NWBs')\
                      if os.path.isdir(os.path.join(directory, 'NWBs')) else directory
@@ -1074,9 +1069,14 @@ if __name__=='__main__':
             if 'force_legacy_speed_calculation' in dataset:
                 args.force_legacy_speed_calculation = \
                     (dataset['force_legacy_speed_calculation'].values[i]=='Yes')
-            for key in ['exclude_episodes']:
-                if (key in dataset) and (dataset[key].values[i]!=''):
-                    args.exclude_episodes = parse_int_list(dataset[key].values[i]) 
+            # episode selection (reset for each recording, to the command-line values)
+            args.exclude_episodes = list(cli_exclude_episodes)
+            args.max_episode = cli_max_episode
+            if ('exclude_episodes' in dataset) and (dataset['exclude_episodes'].values[i]!=''):
+                args.exclude_episodes = parse_int_list(dataset['exclude_episodes'].values[i])
+            if ('max_episode' in dataset) and (str(dataset['max_episode'].values[i]).strip()\
+                                                   not in ['', 'nan', 'None']):
+                args.max_episode = int(float(dataset['max_episode'].values[i]))
                 
             # for Neuropix recording, getting the whole-session-level infos
             if 'Npx-Folder' in dataset and dataset['Npx-Folder'][i]!='':

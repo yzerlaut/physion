@@ -28,8 +28,8 @@ import spikeinterface.full as si
 import physion.utils.plot_tools as pt
 pt.set_style('dark')
 
-datafolder = os.path.expanduser('~/DATA/Sally/2026_12_05/NDNF_015').replace('/', os.path.sep)
-datafolder = os.path.expanduser('Z:/2026_11_25/SST_552/2026_11_25').replace('/', os.path.sep)
+datafolder = os.path.expanduser('~/DATA/Sally/2026_12_09').replace('/', os.path.sep)
+# datafolder = os.path.expanduser('Z:/2026_11_25/SST_552/2026_11_25').replace('/', os.path.sep)
 
 INTERPROTOCOL_WINDOW = 10. # 
 ELECTRODE_RANGE = [0,384]
@@ -188,8 +188,16 @@ add_to_table(
     sheet='Recordings', column='electrode-range',
     data=['%i-%i' % (ELECTRODE_RANGE[0], ELECTRODE_RANGE[1]) for _ in range(len(DF['Npx-Rec']))])
 
-ELECTRODE_SUBSAMPLING = [\
-    2 if datatable['protocol'][i] in ['flashed-stimuli'] else 8 for i in range(len(DF))]
+ELECTRODE_SUBSAMPLING = []
+for i in range(len(DF)):
+    if datatable['protocol'][i] in ['flashed-stimuli']:
+        ELECTRODE_SUBSAMPLING.append(2)
+    elif 'wOPTO' in datatable['protocol'][i]:
+        print(datatable['protocol'][i])
+        ELECTRODE_SUBSAMPLING.append(4)
+    else:
+        ELECTRODE_SUBSAMPLING.append(8)
+
 
 add_to_table(
     os.path.join(datafolder, 'DataTable.xlsx'),
