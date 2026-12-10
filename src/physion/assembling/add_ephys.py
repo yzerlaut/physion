@@ -223,6 +223,59 @@ def MUA_chunk(band, channel_groups, resampling_factor):
     return func
 
 
+def build_channel_groups(probe_channels, electrode_range, subsampling,
+                         contact_positions=None):
+    """
+    groups of "subsampling" neighboring channels, for the MUA (average over the group)
+        and the LFP (first channel of the group)
+
+    the groups are defined on the probe channels of the electrode range
+        (BEFORE removing the bad channels): [e0, e0+n), [e0+n, e0+2n), ...
+        a bad channel is just missing in its group (otherwise all following
+        groups would be shifted, and some would join non-neighboring contacts:
+        e.g. on Neuropixels 2.0 multi-shank probes, the channels come in blocks
+        of 48 contacts, alternating between shanks and depths)
+
+    probe_channels   : index on the probe of the kept channels (no bad channels)
+    electrode_range  : (e0, e1)
+    contact_positions: dict with "x" and "y" arrays (um) of the kept channels,
+                        to check that each group gathers neighboring contacts
+
+    returns: groups (list of arrays of indices in the kept channels),
+             first_channels (index in the kept channels of the first channel of each group)
+    """
+    probe_channels = np.asarray(probe_channels)
+    e0, e1 = electrode_range
+    groups = []
+    for start in range(e0, e1, subsampling):
+        members = np.flatnonzero((probe_channels>=start) &\
+                                 (probe_channels<start+subsampling))
+        if len(members)>0: # (fully bad groups are dropped)
+            groups.append(members)
+    first_channels = np.array([g[0] for g in groups], dtype=int)
+
+    if contact_positions is not None:
+        x, y = np.asarray(contact_positions['x']), np.asarray(contact_positions['y'])
+        # spatial extent of each group vs. the typical one of complete groups
+        #   (more than one row of contacts in depth, or contacts on different shanks)
+        span = np.array([[np.ptp(x[g]), np.ptp(y[g])] for g in groups])
+        full = np.array([len(g)==subsampling for g in groups])
+        ref_y = np.median(span[full,1]) if np.any(full) else np.median(span[:,1])
+        dy = np.diff(np.unique(y))
+        row_pitch = dy.min() if len(dy)>0 else 0.
+        wrong = np.flatnonzero((span[:,1]>ref_y+row_pitch) | (span[:,0]>100.))
+        if len(wrong)>0:
+            print(' [!!] %i channel groups (subsampling=%i) gather non-neighboring contacts [!!]' % (
+                        len(wrong), subsampling))
+            g = groups[wrong[0]]
+            print('      e.g. probe channels %s, at (x, y) = %s um' % (
+                [int(c) for c in probe_channels[g]],
+                [(float(xx), float(yy)) for xx, yy in zip(x[g], y[g])]))
+            print('      -> choose a subsampling that divides the channel blocks of the probe')
+
+    return groups, first_channels
+
+
 def get_contact_positions(siRec):
     """ contact positions (um) of the recording channels, dict with "x" and "y" arrays """
     contact_vector = siRec.get_property('contact_vector') # older spikeinterface versions
@@ -338,10 +391,12 @@ def add_ephys(nwbfile, args,
     channel_ids = siRec.get_channel_ids()
     np.save(os.path.join(args.NPX_folder,
             'channel_ids_in_%s' % os.path.basename(args.filename).replace('nwb','py')), channel_ids)
+    probe_channels = [probe_channel_ids.index(c) for c in channel_ids]
+    contact_positions = get_contact_positions(siRec)
     electrode_group, all_electrodes = add_electrode_table(nwbfile, device, probe,
             channel_ids,
-            [probe_channel_ids.index(c) for c in channel_ids],
-            contact_positions=get_contact_positions(siRec))
+            probe_channels,
+            contact_positions=contact_positions)
 
     add_landmarks_table(nwbfile)
 
@@ -406,10 +461,14 @@ def add_ephys(nwbfile, args,
 
         print("         -> subsampling channels for MUA and LFP [...]")
 
-        # channel subsampling
-        elecSubsampling = np.arange(len(channel_ids))[::args.electrode_subsampling]
+        # channel subsampling: groups of neighboring channels on the probe
+        #   (defined before removing the bad channels, see build_channel_groups)
+        channel_groups, elecSubsampling = build_channel_groups(probe_channels,
+                                                    (e0, e1),
+                                                    int(args.electrode_subsampling),
+                                                    contact_positions=contact_positions)
         electrodes = nwbfile.create_electrode_table_region(
-            region      = list(elecSubsampling),
+            region      = [int(e) for e in elecSubsampling],
             description = "Chosen electrodes in the range %s with subsampling %s" %\
                     (args.electrode_range, args.electrode_subsampling),
         )
@@ -428,11 +487,7 @@ def add_ephys(nwbfile, args,
 
         # strategy to subsample, we do it on all channels,
         #      but we average those in between the contacts we don't keep
-        channel_groups = [np.arange(ee*args.electrode_subsampling,
-                                    min((ee+1)*args.electrode_subsampling,
-                                        len(channel_ids)))\
-                                for ee in range(len(elecSubsampling))]
-
+        #      (channel_groups: see build_channel_groups above)
         mua_traces = process_in_chunks(siRec,
                             MUA_chunk(MUA_BAND, channel_groups, resampling_factor),
                             len(channel_groups),
