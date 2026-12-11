@@ -164,9 +164,9 @@ def build_stim_from_recording(protocol, stored_images={}, verbose=True):
                         for key, img in stored_images.items()\
                             if key.startswith(prefix) and key[len(prefix):].isdigit()}
             stim.set_stored_images(images)
-            if verbose:
-                print(' [!!] protocol %i: image files not available' % protocol_id)
-                print('      --> using the %i images stored in the recording [!!]' % len(images))
+            # (using the images stored in the recording is the default: no message)
+            if verbose and len(images)==0:
+                print(' [!!] protocol %i: no image stored in the recording [!!]' % protocol_id)
     return Stim
 
 
@@ -330,6 +330,7 @@ if __name__=='__main__':
 
             # prepare the movie files (lossless, one per screen, see movie.py)
             from physion.visual_stim.movie import MovieWriter, FrameTable
+            from physion.visual_stim.main import blank_color_at
             nScreens = Stim.screen['nScreens']
             out = []
             for s in range(nScreens):
@@ -371,7 +372,7 @@ if __name__=='__main__':
                     episode = index
                 else:
                     data = Stim.gamma_correction(\
-                                Stim.blank_color+\
+                                blank_color_at(Stim, t, index)+\
                                     Stim.get_null_image())
                     episode = -1
 

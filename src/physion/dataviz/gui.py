@@ -135,6 +135,10 @@ class VisualizationWindow(Window):
         # the ticks have more entries than the tab has columns
         #   -> own sub-grid (checkboxes on row 0, settings on row 1)
         ticks = QtWidgets.QWidget()
+        # overlaid on top of the plot: transparent so that the data stays visible
+        #   (the dark theme gives an opaque background to the QWidget)
+        ticks.setObjectName('modalityTicks')
+        ticks.setStyleSheet('#modalityTicks {background: transparent;}')
         ticksLayout = QtWidgets.QGridLayout(ticks)
         ticksLayout.setContentsMargins(0, 0, 0, 0)
         tab.layout.addWidget(ticks,
@@ -158,7 +162,9 @@ class VisualizationWindow(Window):
                                       1, 1)
             if key in ['rawFluo', 'LFP', 'MUA']:
                 setattr(self, '%sSettings'%key, QtWidgets.QLineEdit())
-                getattr(self, '%sSettings'%key).setStyleSheet('color: %s;' % color)
+                # faint background: still visible as an input field, data visible below
+                getattr(self, '%sSettings'%key).setStyleSheet(\
+                        'color: %s; background: rgba(63, 64, 66, 0.25);' % color)
                 getattr(self, '%sSettings'%key).setMaximumWidth(130)
                 getattr(self, '%sSettings'%key).setFont(physion.gui.parts.smallfont)
                 ticksLayout.addWidget(getattr(self, '%sSettings'%key),

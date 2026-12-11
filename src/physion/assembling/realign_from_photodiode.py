@@ -26,7 +26,7 @@ def realign_from_photodiode(signal,
     """
     success = True
 
-    if max_episode==-1:
+    if (max_episode==-1) or (max_episode>len(metadata['time_duration'])):
         max_episode = len(metadata['time_duration'])
 
     # extract parameters
@@ -120,7 +120,8 @@ def realign_from_photodiode(signal,
     # if the protocol is not complete, the last one might be truncated, we remove it !
     # (not complete = the loop stopped before the last episode, excluded episodes do not count,
     #       or the recording was stopped during the last episode)
-    if (i<len(metadata['time_start'])) or\
+    #   (stopping at "max_episode" is a choice: the last episode is complete there)
+    if (i<max_episode) or\
             ((len(metadata['time_stop_realigned'])>0) and (metadata['time_stop_realigned'][-1]>t[-1])):
         for key in ['time_start_realigned', 'time_stop_realigned', 'realigned_episode_indices']:
             metadata[key] = metadata[key][:-1]

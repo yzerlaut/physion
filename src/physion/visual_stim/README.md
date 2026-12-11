@@ -117,6 +117,8 @@ Multiprotocols can be built as a list of single protocols with the following syn
 
 The `"Protocol-N"` paths are relative to the location of the multiprotocol `json` file.
 
+_**Blank screen color per subprotocol**_. By default, all blank periods (prestim, interstim, poststim) have the `"presentation-blank-screen-color"` of the multiprotocol. With `"interstim-color-from-subprotocols": true`, they take the `"presentation-blank-screen-color"` of the subprotocols instead: the color of the previous episode in the first half of each interstim and of the next episode in the second half (prestim: first episode, poststim: last episode). E.g. blocks with different background luminances, with `"shuffling": "none"`.
+
 _**Shuffling**_. The `"shuffling"` key sets the order of the episodes: `"full"` (random order, with the seed `"shuffling-seed"`), `"full-with-alternate-even-odd-repeats"` (random order, alternating even and odd repeats, e.g. for optogenetic stimulation on odd trials) or `"none"` (no key: episodes in the order of the parameter variations).
 
 ## 2. Build the Protocol Video
