@@ -5,7 +5,6 @@ add the version manually (get it with: "python -m suite2p --version")
 """
 
 def default_ops():
-    print("this one default ops")
     """ 
     default options to run pipeline 
 
@@ -173,9 +172,6 @@ def default_ops():
 
 
 def default_settings():
-    print("this one default settings")
-
-    
     """ from suite2p >=v1.0, 
     default settings to run pipeline """
     return {

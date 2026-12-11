@@ -6,7 +6,7 @@ from physion.utils.paths import FOLDERS, python_path_suite2p_env
 from physion.utils.files import get_files_with_extension,\
         list_dayfolder
 from physion.imaging.suite2p.preprocessing import build_suite2p_options,\
-        default_ops, is_TSeries_folder, is_h5_folder, find_imaging_folders
+        default_ops, is_TSeries_folder, is_h5_folder, find_imaging_folders, is_v1_preset
 from physion.imaging.bruker.xml_parser import bruker_xml_parser
 from physion.imaging.suite2p.presets import presets
 from physion.utils.compression.twoP import reconvert_to_tiffs_from_log8bit
@@ -298,9 +298,7 @@ class Suite2pWindow(Window):
         #    of a run would persist in the next runs)
         my_settings = copy.deepcopy(presets[self.presetBox.currentText()])
 
-        my_settings['v1'] = ('sourcery' in self.presetBox.currentText()) or\
-                                ('sparsery' in self.presetBox.currentText()) or\
-                                     ('cellpose' in self.presetBox.currentText())
+        my_settings['v1'] = is_v1_preset(self.presetBox.currentText())
 
         # -------------
         # Registration
