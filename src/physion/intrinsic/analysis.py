@@ -274,6 +274,7 @@ class IntrinsicWindow(Window):
         self.refresh_tab()
 
         self.intrinsicData = None
+        self.segmentation_trial = None # last area segmentation (saved by "save")
 
         self.show()
 
@@ -568,6 +569,7 @@ class IntrinsicWindow(Window):
         _ = trial._getEccentricityMap()
         _ = trial._splitPatches()
         _ = trial._mergePatches(onlyPplot=True)
+        self.segmentation_trial = trial
         intrinsic_analysis.plt.show()
         print(' -> area segmentation done ! ')
 
@@ -587,6 +589,11 @@ class IntrinsicWindow(Window):
                     self.intrinsicData)
             print('         current Retinotopic-Mapping saved as: ', \
                     os.path.join(self.datafolder, 'RetinotopicMappingData.npy'))
+
+        if self.segmentation_trial is not None:
+            # same format as the Retinotopic-Maps notebook ("segmentation.npy")
+            intrinsic_analysis.save_segmentation(self.segmentation_trial,
+                                                 self.datafolder)
 
     def get_datafolder(self):
 

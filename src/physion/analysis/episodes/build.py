@@ -6,6 +6,8 @@ from scipy.interpolate import interp1d
 from physion.analysis import stat_tools
 from physion.visual_stim import stimuli
 from physion.visual_stim.build import get_default_params
+from physion.visual_stim.stimuli.images import FROM_RECORDING, IMAGE_KEY
+from physion.visual_stim.stimuli.legacy_images import legacy_stim, is_unset
 import physion.analysis.episodes as episodes
 from .trial_statistics import pre_post_statistics,\
         stat_test_for_evoked_responses, reliability
@@ -427,36 +429,68 @@ class EpisodeData:
         else:
             return self.plot_stim_placeholder(iEp, ax=ax, stim_keys=stim_keys)
 
+        stim_class = getattr(getattr(stimuli,
+                                     stim_data['Stimulus'].replace('-','_')),
+                             'stim')
+        legacy = issubclass(stim_class, legacy_stim)
+
         default_params = get_default_params(stim_data['Stimulus'])
         # replacing the default params with those of this episode
         for key in default_params:
             if key in self.varied_parameters:
                 stim_data[key] = getattr(self, key)[iEp]
+            elif legacy and hasattr(self, key) and is_unset(getattr(self, key)[iEp]):
+                # former recordings: parameter not set at the time (e.g. no
+                # "radius" -> full-field), not the default of the current code
+                stim_data[key] = getattr(self, key)[iEp]
             elif 'Protocol-%i-%s' % (self.protocol_id+1, key) in self.data.metadata:
                 stim_data[key] = self.data.metadata['Protocol-%i-%s' % (self.protocol_id+1, key)]
+            elif hasattr(self, key) and not is_unset(getattr(self, key)[iEp]):
+                # value of the episode stored in the NWB file, e.g. old protocols
+                # giving fixed parameters as ranges ("radius-1", "radius-2", "N-radius":0)
+                stim_data[key] = getattr(self, key)[iEp]
             elif key in self.data.metadata:
                 stim_data[key] = self.data.metadata[key]
+
+        # "images" stimuli: all the image files of the protocol ("Image-ID-<k>":"<filename>"),
+        #   not only those of the default parameters (Image-ID=k is the k-th file)
+        prefix = 'Protocol-%i-' % (self.protocol_id+1)
+        for key, val in self.data.metadata.items():
+            if key.startswith(prefix) and IMAGE_KEY.match(key[len(prefix):]) and\
+                    isinstance(val, str):
+                stim_data[key[len(prefix):]] = val
 
         if force_degree:
             stim_data['units'] = 'deg'
         stim_data['Presentation'] = 'Single-Stimulus'
 
         # we generate a new visual_stim object from this single episode info
+        #   stimuli displaying images (natural images, legacy or not): the image
+        #   files can be missing -> images stored in the NWB file (FROM_RECORDING)
+        with_images = hasattr(stim_class, 'set_stored_images')
+        if with_images:
+            stim_data[FROM_RECORDING] = True
         try:
-            visual_stim = getattr(\
-                             getattr(\
-                                    stimuli,\
-                                        stim_data['Stimulus'].replace('-','_')),
-                                                  'stim')(stim_data)
+            visual_stim = stim_class(stim_data)
+            if with_images and (visual_stim.NIarray is None):
+                visual_stim.set_stored_images(\
+                        self.data.get_stored_images(self.protocol_id))
+            # some stimuli enumerate their own episodes whatever the parameters given
+            #   (e.g. "images": "Image-ID" over 1..N) -> episode 0 forced to this episode
+            for key in self.varied_parameters:
+                if (key in visual_stim.experiment) and\
+                        (len(visual_stim.experiment[key])>0):
+                    visual_stim.experiment[key][0] = getattr(self, key)[iEp]
+            # we use the plot_stim_picture method from visual stim
+            visual_stim.plot_stim_picture(0, ax=ax, **args)
         except (ValueError, FileNotFoundError) as e:
             # e.g. legacy natural images ("natural-image", read-only) whose
-            # image files are not available: no picture, placeholder
+            # images are not stored in the NWB file: no picture, placeholder
             print(' [!!] stimulus picture not available (%s) -> "Stim.%i" placeholder'
                   % (str(e).strip()[:80], self.stim_index(iEp, stim_keys)))
+            if ax is not None:
+                ax.cla()
             return self.plot_stim_placeholder(iEp, ax=ax, stim_keys=stim_keys)
-
-        # we use the plot_stim_picture method from visual stim
-        visual_stim.plot_stim_picture(0, ax=ax, **args)
 
         return 0
 

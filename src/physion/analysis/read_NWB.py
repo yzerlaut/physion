@@ -259,6 +259,17 @@ class Data(VisualStimMixin, LocomotionMixin, FaceCameraMixin, OptoMixin, OphysMi
         for key in self.available_modalities(verbose=verbose):
             getattr(self, 'build_%s' % key)(verbose=verbose)
 
+    def load_window(self):
+        """
+        window imaging of the mouse: window images, retinotopic maps, visual areas, reference point
+            ("window" module, see physion.assembling.add_window.read_window)
+            -> dict, None if not in the file
+        """
+        if not hasattr(self, '_window'):
+            from physion.assembling.add_window import read_window
+            self._window = read_window(self.nwbfile)
+        return self._window
+
     def close(self):
         self.io.close()
 
