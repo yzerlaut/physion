@@ -161,7 +161,6 @@ class OphysMixin:
                 raise ValueError('roi_to_neuropil_fluo_inclusion_factor_metric must be'+\
                                  ' either "mean" or "std"')
 
-            print("value neuropil inclusion factor", roi_to_neuropil_fluo_inclusion_factor )
             apply_criterion(fluo>roi_to_neuropil_fluo_inclusion_factor*neuropil,
                             'fluo (%s) > %.2f x neuropil' % (roi_to_neuropil_fluo_inclusion_factor_metric,
                                                              roi_to_neuropil_fluo_inclusion_factor))
