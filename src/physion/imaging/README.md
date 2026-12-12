@@ -81,8 +81,8 @@ N.B. we extract the available information from the `xml` Bruker file (see [bruke
 To run/test a given preprocessing setting (e.g. `Interneurons` here) in a `TSeries-folder`, run:
 ```
 python -m physion.imaging.suite2p.preprocessing -cf path-to/TSeries-folder -sk Interneurons # --remove_previous
-# (presets with "sourcery", "sparsery" or "cellpose" in their name: suite2p >= 1.0, "--settings";
-#  cell diameter 20um if not in the preset, as in the GUI)
+# (presets organised in sections -- "registration", "detection", ... -- are suite2p >= 1.0 presets,
+#  run with "--settings"; cell diameter 20um if not in the preset, as in the GUI)
 ```
 
 You can view the available settings and script options with:

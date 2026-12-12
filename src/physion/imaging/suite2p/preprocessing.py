@@ -8,14 +8,9 @@ from physion.imaging.bruker.xml_parser import bruker_xml_parser
 from physion.imaging.folders import is_TSeries_folder, is_h5_folder,\
         find_imaging_folders, plane_file
 from physion.imaging.suite2p.default_ops import default_ops, default_settings
-from physion.imaging.suite2p.presets import presets
+from physion.imaging.suite2p.presets import presets, is_v1
 
 from physion.imaging.suite2p.default_ops import default_ops
-
-
-def is_v1_preset(key):
-    """ preset for suite2p >= 1.0 (options in settings.npy, "--settings"), from its name """
-    return any(s in key for s in ['sourcery', 'sparsery', 'cellpose'])
 
 
 def settings_from_preset(key):
@@ -24,7 +19,7 @@ def settings_from_preset(key):
         the GUI defaults for what the GUI asks (cell diameter, no subsampling, no sparse mode)
     """
     my_settings = copy.deepcopy(presets[key])
-    my_settings['v1'] = is_v1_preset(key)
+    my_settings['v1'] = is_v1(my_settings) # from its structure (see presets.is_v1)
     my_settings.setdefault('cell_diameter', 20.)   # um, as the GUI box
     my_settings.setdefault('subsampling', False)
     if not my_settings['v1']:
@@ -156,6 +151,24 @@ def legacy_h5_db(folder, h5_db):
     return db
 
 
+def update_settings(settings, my_settings, indent=0):
+    """
+    suite2p>=1.0 settings updated with those of a preset, section by section:
+        nested dicts (e.g. "detection" > "cellpose_settings") are merged key by key,
+        so that the keys not given in the preset keep the suite2p defaults
+        (keys unknown to suite2p are ignored)
+    """
+    for key in my_settings:
+        if key not in settings:
+            continue
+        if isinstance(settings[key], dict) and isinstance(my_settings[key], dict):
+            print(indent*' '+' - ', key)
+            update_settings(settings[key], my_settings[key], indent=indent+10)
+        else:
+            print(indent*' '+' - ', key, ' = ', my_settings[key])
+            settings[key] = my_settings[key]
+
+
 def build_suite2p_options(folder,
                           my_settings):
 
@@ -188,17 +201,7 @@ def build_suite2p_options(folder,
         settings['diameter'] = (diameter, diameter)
         settings['fs'] = acq_freq
 
-        for key in my_settings:
-            if key in settings:
-                print(' - ', key)
-                if type(settings[key])==dict:
-                    for k in my_settings[key]:
-                        print(10*' ', key, k, ' = ', my_settings[key][k])
-                        if k in settings[key]:
-                            settings[key][k] = my_settings[key][k]
-                else:
-                    print('         changed -> ', my_settings[key])
-                    settings[key] = my_settings[key]
+        update_settings(settings, my_settings)
 
         np.save(os.path.join(folder, 'settings.npy'), settings)
 

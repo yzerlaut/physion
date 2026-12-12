@@ -82,3 +82,37 @@ def test_legacy_suite2p_ops(make_TSeries):
                 [os.path.basename(H5_INPUT)]
         assert ops['save_path0'] == folder
     assert ops['functional_chan'] == 2
+
+
+###########################################################################
+####     presets: options built from the command line (no GUI)        #####
+###########################################################################
+
+from physion.imaging.suite2p.presets import presets, is_v1
+from physion.imaging.suite2p.preprocessing import settings_from_preset
+from physion.imaging.suite2p.default_ops import default_settings
+
+
+@pytest.mark.parametrize('key', list(presets.keys()))
+def test_all_presets_build_options(make_TSeries, key):
+    TS, _ = make_TSeries(nframes=5)
+    setting = settings_from_preset(key)
+    assert setting['v1'] == is_v1(presets[key])
+    build_suite2p_options(TS, setting)
+    options_file = 'settings.npy' if setting['v1'] else 'ops.npy'
+    assert os.path.isfile(os.path.join(TS, options_file))
+
+
+def test_v1_nested_settings_keep_defaults(make_TSeries):
+    """ a preset giving part of "cellpose_settings" keeps the other suite2p defaults """
+    key = 'cellpose-Interneurons'
+    TS, _ = make_TSeries(nframes=5)
+    build_suite2p_options(TS, settings_from_preset(key))
+    settings = np.load(os.path.join(TS, 'settings.npy'), allow_pickle=True).item()
+    cp, preset_cp = settings['detection']['cellpose_settings'],\
+                        presets[key]['detection']['cellpose_settings']
+    for k in preset_cp:
+        assert cp[k] == preset_cp[k]
+    assert set(cp.keys()) == set(default_settings()['detection']['cellpose_settings'].keys())
+    assert settings['detection']['threshold_scaling'] ==\
+            default_settings()['detection']['threshold_scaling']
