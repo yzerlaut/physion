@@ -1046,9 +1046,6 @@ if __name__=='__main__':
 
     if '.xlsx' in args.datafolder:
 
-        print("args datafolder", args.datafolder)
-
-
         filename, directory = args.datafolder, os.path.dirname(args.datafolder)
         dataset, subjects, _ = read_spreadsheet(filename)
         cli_exclude_episodes, cli_max_episode = args.exclude_episodes, args.max_episode
@@ -1064,8 +1061,6 @@ if __name__=='__main__':
             Subject = subjects[\
                             subjects['subject']==dataset['subject'].values[i]\
                                     ].to_dict('records')[0]
-            print(dataset['datafolder'][i])
-            
 
             # resetting the datafodler
             args.datafolder = dataset['datafolder'][i]

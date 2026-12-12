@@ -275,6 +275,7 @@ class IntrinsicWindow(Window):
 
         self.intrinsicData = None
         self.segmentation_trial = None # last area segmentation (saved by "save")
+        self.segmentation_folder = None # datafolder of that segmentation
 
         self.show()
 
@@ -494,6 +495,9 @@ class IntrinsicWindow(Window):
 
     def compute_retinotopic_maps(self):
 
+        # new maps -> the previous area segmentation is outdated
+        self.segmentation_trial, self.segmentation_folder = None, None
+
         if ('up-phase' in self.IMAGES) and ('down-phase' in self.IMAGES):
             print('- computing altitude map [...]')
             intrinsic_analysis.compute_retinotopic_maps(self.get_datafolder(), 'altitude',
@@ -570,6 +574,7 @@ class IntrinsicWindow(Window):
         _ = trial._splitPatches()
         _ = trial._mergePatches(onlyPplot=True)
         self.segmentation_trial = trial
+        self.segmentation_folder = self.datafolder
         intrinsic_analysis.plt.show()
         print(' -> area segmentation done ! ')
 
@@ -590,10 +595,14 @@ class IntrinsicWindow(Window):
             print('         current Retinotopic-Mapping saved as: ', \
                     os.path.join(self.datafolder, 'RetinotopicMappingData.npy'))
 
-        if self.segmentation_trial is not None:
+        if (self.segmentation_trial is not None) and\
+                (self.segmentation_folder==self.datafolder):
             # same format as the Retinotopic-Maps notebook ("segmentation.npy")
             intrinsic_analysis.save_segmentation(self.segmentation_trial,
                                                  self.datafolder)
+        elif self.segmentation_trial is not None:
+            print(' [!!] area segmentation NOT saved: it was performed on another datafolder')
+            print('         (%s), redo it on this one' % self.segmentation_folder)
 
     def get_datafolder(self):
 

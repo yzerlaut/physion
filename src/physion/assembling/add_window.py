@@ -316,7 +316,8 @@ def build_window_module(session_folder,
                       ('y_px', 'vertical position of the reference point (pixels from the top, nan if none)')]:
         props.add_column(name=col, description=desc)
     props.add_column(name='image_subsampling',
-                     description='the window images are the camera images subsampled by this factor'+                        ' (all the pixel positions of this module are in the stored images)')
+                     description='the window images are the camera images subsampled by this factor'+\
+                        ' (all the pixel positions of this module are in the stored images)')
     props.add_row(image_subsampling=int(subsampling),
                   intrinsic_session=session_name(session_folder),
                   reference_image=reference_image,
@@ -439,7 +440,7 @@ def add_window(nwbfile, directory, Subject, recording, verbose=True):
             nwbfile.add_processing_module(module)
             if verbose:
                 print('    - window imaging added (%s)' % module.description.split('"')[1])
-    except BaseException as be:
+    except Exception as be: # (not BaseException: Ctrl+C stops the build)
         print(' [!!] window imaging not added: %s [!!]' % be)
 
 

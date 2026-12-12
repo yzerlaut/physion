@@ -112,6 +112,7 @@ class FOVCoordinatesWindow(Window):
         tab = self.tab
 
         self.session_folder, self.points = '', []
+        self.points_image = None # window image on which the points were placed
         self.zero_image_file, self.modified = None, False
 
         ########################
@@ -230,6 +231,7 @@ class FOVCoordinatesWindow(Window):
         # existing points
         ref = load_reference_points(folder)
         self.points = [dict(p) for p in ref['points']] if ref is not None else []
+        self.points_image = ref['image'] if (ref is not None) and (len(self.points)>0) else None
         self.segmentation = load_segmentation(folder)
 
         self.imageBox.blockSignals(True)
@@ -255,6 +257,10 @@ class FOVCoordinatesWindow(Window):
         self.image_shape = img.shape
         self.windowImg.setImage(img.T, levels=(0, 1)) # x along the image width
         self.show_areas()
+        if (self.points_image is not None) and\
+                (self.imageBox.currentText()!=self.points_image):
+            self.statusBar.showMessage(' [!!] the points were placed on "%s": they are saved relative to it ' %\
+                                            self.points_image)
 
     def show_areas(self):
         seg = getattr(self, 'segmentation', None)
@@ -301,10 +307,18 @@ class FOVCoordinatesWindow(Window):
                      'date': day_in_path(self.zero_image_file or '')}
             if self.zero_image_file is not None:
                 point['zero_image'] = self.zero_image_file
+            if self.points_image is None:
+                self.points_image = self.imageBox.currentText()
+            elif self.points_image!=self.imageBox.currentText():
+                self.statusBar.showMessage(' [!!] the other points were placed on "%s": go back to that image ' %\
+                                                self.points_image)
+                return
             self.points.append(point)
         elif (event.button()==QtCore.Qt.RightButton) and (len(self.points)>0):
             d = [(p['x_px']-x)**2+(p['y_px']-y)**2 for p in self.points]
             self.points.pop(int(np.argmin(d)))
+            if len(self.points)==0:
+                self.points_image = None
         else:
             return
         event.accept()
@@ -354,6 +368,8 @@ class FOVCoordinatesWindow(Window):
         rows = sorted({i.row() for i in self.pointsTable.selectedIndexes()}, reverse=True)
         for row in rows:
             self.points.pop(row)
+        if len(self.points)==0:
+            self.points_image = None
         if len(rows)>0:
             self.modified = True
             self.update_points()
@@ -363,7 +379,9 @@ class FOVCoordinatesWindow(Window):
             self.statusBar.showMessage(' [!!] load an intrinsic session first ')
             return
         try:
-            save_reference_points(self.session_folder, self.points, self.imageBox.currentText())
+            # coordinates relative to the image on which the points were placed
+            save_reference_points(self.session_folder, self.points,
+                                  self.points_image or self.imageBox.currentText())
             self.modified = False
             self.statusBar.showMessage(' %i point(s) saved in %s ' %\
                     (len(self.points), os.path.join(self.session_folder, REFERENCE_POINTS_FILE)))

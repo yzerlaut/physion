@@ -219,10 +219,14 @@ class RedChannelLabellingWindow(Window):
 
             # self.build_linear_interpolation()
 
-            self.roi_index = np.flatnonzero(self.iscell[:, 0])[0]   # first cell
+            cells = np.flatnonzero(self.iscell[:, 0])
+            self.roi_index = cells[0] if len(cells)>0 else 0   # first cell
             self.draw_image_RCL()
             self.refresh()          # removes the ROIs of the previous recording
-            self.highlight_roi()
+            if len(cells)>0:
+                self.highlight_roi()
+            else:
+                print(' [!!] no ROI classified as a cell by suite2p in this recording')
 
         else:
             print('empty folder ...')
@@ -314,6 +318,9 @@ class RedChannelLabellingWindow(Window):
         self.step_roi(-1)
 
     def switch_roi_RCL(self):
+        if (not hasattr(self, 'iscell')) or (self.roi_index>=len(self.iscell)) or\
+                (not self.iscell[self.roi_index, 0]):
+            return # no cell selected (e.g. no cell in the recording)
         if self.redcell[self.roi_index,0]:
             self.redcell[self.roi_index,0] = 0.
         else:

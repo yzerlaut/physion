@@ -461,7 +461,9 @@ class EpisodeData:
 
         # "images" stimuli: all the image files of the protocol ("Image-ID-<k>":"<filename>"),
         #   not only those of the default parameters (Image-ID=k is the k-th file)
-        prefix = 'Protocol-%i-' % (self.protocol_id+1)
+        #   (single protocol: "Image-ID-<k>", multi-protocol: "Protocol-<i>-Image-ID-<k>")
+        prefix = '' if 'Stimulus' in self.data.metadata else\
+                    'Protocol-%i-' % (self.protocol_id+1)
         for key, val in self.data.metadata.items():
             if key.startswith(prefix) and IMAGE_KEY.match(key[len(prefix):]) and\
                     isinstance(val, str):

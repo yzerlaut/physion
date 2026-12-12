@@ -138,7 +138,6 @@ src/temp.json
 src/physion/intrinsic/temp.json
 src/physion/acquisition/protocols/
 src/physion/analysis/protocols/contrast_sensitivity_new.py
-src/physion/visual_stim/NI_bank/
 src/physion/visual_stim/NI_bank11/
 src/physion/visual_stim/NI_bank_less_old/
 src/physion/visual_stim/NI_bank_old/

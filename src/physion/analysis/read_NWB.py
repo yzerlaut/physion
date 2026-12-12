@@ -20,8 +20,8 @@ MODALITIES = [\
         'running',
         'opto',
         'rawFluo',
-        'correctedFluo',
-        'Zscore_correctedFluo',
+        # (not 'correctedFluo' / 'Zscore_correctedFluo': no has_/build_ methods of that name,
+        #  build them with data.build_correctedFluo() / data.build_Zscore('correctedFluo'))
         'neuropil',
         'dFoF',
         # 'spikes',
