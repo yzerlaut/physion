@@ -193,10 +193,19 @@ class RedChannelLabellingWindow(Window):
 
             self.stat = np.load(os.path.join(self.folder, 'suite2p', 'plane0', 'stat.npy'), allow_pickle=True)
 
-            if os.path.isfile(os.path.join(self.folder, 'suite2p', 'plane0', 'redcell_manual.npy')):
-                self.redcell = np.load(os.path.join(self.folder, 'suite2p', 'plane0', 'redcell_manual.npy'), allow_pickle=True)
+            plane0 = os.path.join(self.folder, 'suite2p', 'plane0')
+            if os.path.isfile(os.path.join(plane0, 'redcell_manual.npy')):
+                # resume a previous manual labelling
+                self.redcell = np.load(os.path.join(plane0, 'redcell_manual.npy'), allow_pickle=True)
             else:
-                self.redcell = np.load(os.path.join(self.folder, 'suite2p', 'plane0', 'redcell.npy'), allow_pickle=True)
+                # start with all ROIs green; keep the suite2p red probability (column 1) if any
+                # (the labels are then saved in redcell_manual.npy)
+                self.redcell = np.zeros((len(self.stat), 2))
+                if os.path.isfile(os.path.join(plane0, 'redcell.npy')):
+                    self.redcell[:, 1] = np.load(os.path.join(plane0, 'redcell.npy'),
+                                                 allow_pickle=True)[:, 1]
+                else:
+                    print('no redcell file found -> all ROIs set to green')
 
             self.iscell = np.load(os.path.join(self.folder, 'suite2p', 'plane0', 'iscell.npy'), allow_pickle=True)
             self.ops = np.load(os.path.join(self.folder, 'suite2p', 'plane0', 'ops.npy'), allow_pickle=True).item()
@@ -210,8 +219,14 @@ class RedChannelLabellingWindow(Window):
 
             # self.build_linear_interpolation()
 
+            cells = np.flatnonzero(self.iscell[:, 0])
+            self.roi_index = cells[0] if len(cells)>0 else 0   # first cell
             self.draw_image_RCL()
-            self.draw_rois()
+            self.refresh()          # removes the ROIs of the previous recording
+            if len(cells)>0:
+                self.highlight_roi()
+            else:
+                print(' [!!] no ROI classified as a cell by suite2p in this recording')
 
         else:
             print('empty folder ...')
@@ -226,7 +241,11 @@ class RedChannelLabellingWindow(Window):
             exponent = 0.25
         if not hasattr(self, 'ops'):
             return # no data loaded yet
-        img = self.ops[self.imgB.currentText()].T 
+        key = self.imgB.currentText()
+        if key not in self.ops:          # e.g. meanImg_chan2 in a 1-channel recording
+            key = 'meanImg'
+            self.imgB.setCurrentText(key)
+        img = self.ops[key].T
         img = (img-img.min())/(img.max()-img.min())
         self.img.setImage(img**exponent)
 
@@ -282,21 +301,26 @@ class RedChannelLabellingWindow(Window):
         self.rois_hl.setData(x, y, size=3, brush=pg.mkBrush(0,0,255))
         self.p0.addItem(self.rois_hl)
 
-    def next_roi_RCL(self):
-
-        self.roi_index +=1
-        while (not self.iscell[self.roi_index,0]) and (self.roi_index<len(self.stat)):
-            self.roi_index +=1
+    def step_roi(self, step):
+        """ next (step=+1) / previous (step=-1) cell; stays on the first / last cell at the limits """
+        cells = np.flatnonzero(self.iscell[:, 0])
+        candidates = cells[cells > self.roi_index] if step > 0 else cells[cells < self.roi_index][::-1]
+        if len(candidates):
+            self.roi_index = candidates[0]
+        else:
+            print('already at the %s cell' % ('last' if step > 0 else 'first'))
         self.highlight_roi()
+
+    def next_roi_RCL(self):
+        self.step_roi(+1)
 
     def prev_roi_RCL(self):
-
-        self.roi_index -=1
-        while (not self.iscell[self.roi_index,0]) and (self.roi_index>0):
-            self.roi_index -=1
-        self.highlight_roi()
+        self.step_roi(-1)
 
     def switch_roi_RCL(self):
+        if (not hasattr(self, 'iscell')) or (self.roi_index>=len(self.iscell)) or\
+                (not self.iscell[self.roi_index, 0]):
+            return # no cell selected (e.g. no cell in the recording)
         if self.redcell[self.roi_index,0]:
             self.redcell[self.roi_index,0] = 0.
         else:

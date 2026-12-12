@@ -20,6 +20,8 @@ MODALITIES = [\
         'running',
         'opto',
         'rawFluo',
+        # (not 'correctedFluo' / 'Zscore_correctedFluo': no has_/build_ methods of that name,
+        #  build them with data.build_correctedFluo() / data.build_Zscore('correctedFluo'))
         'neuropil',
         'dFoF',
         # 'spikes',
@@ -226,9 +228,16 @@ class Data(VisualStimMixin, LocomotionMixin, FaceCameraMixin, OptoMixin, OphysMi
 
     def build_Zscore(self, quantity):
         # build Zscore (quantity-mean)/std for a given modality
+        
         if not hasattr(self, quantity):
             print(' [!!] building %s with default options [!!]' % quantity)
             getattr(self, 'build_%s' % quantity)()
+
+        # it is possible to remove neuropil (with a certain factor)
+        #my_quantity = getattr(self, quantity)
+        #neuropil has to be defined
+        #my_quantity = my_quantity - neuropil_correction_factor*self.neuropil
+
         setattr(self, 'Zscore_%s' % quantity,
                 zscore(getattr(self, quantity), axis=-1))
         setattr(self, 't_Zscore_%s' % quantity,
@@ -249,6 +258,17 @@ class Data(VisualStimMixin, LocomotionMixin, FaceCameraMixin, OptoMixin, OphysMi
                                    verbose=True):
         for key in self.available_modalities(verbose=verbose):
             getattr(self, 'build_%s' % key)(verbose=verbose)
+
+    def load_window(self):
+        """
+        window imaging of the mouse: window images, retinotopic maps, visual areas, reference point
+            ("window" module, see physion.assembling.add_window.read_window)
+            -> dict, None if not in the file
+        """
+        if not hasattr(self, '_window'):
+            from physion.assembling.add_window import read_window
+            self._window = read_window(self.nwbfile)
+        return self._window
 
     def close(self):
         self.io.close()

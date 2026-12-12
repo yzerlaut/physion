@@ -13,6 +13,20 @@ from physion.imaging.suite2p.presets import presets, is_v1
 from physion.imaging.suite2p.default_ops import default_ops
 
 
+def settings_from_preset(key):
+    """
+    options of build_suite2p_options from a preset, without the GUI (command line):
+        the GUI defaults for what the GUI asks (cell diameter, no subsampling, no sparse mode)
+    """
+    my_settings = copy.deepcopy(presets[key])
+    my_settings['v1'] = is_v1(my_settings) # from its structure (see presets.is_v1)
+    my_settings.setdefault('cell_diameter', 20.)   # um, as the GUI box
+    my_settings.setdefault('subsampling', False)
+    if not my_settings['v1']:
+        my_settings.setdefault('sparse_mode', False)
+    return my_settings
+
+
 # we override some of suite2p defaults (see default_ops)
 def override_suite2p_default_ops(ops, v1=False):
     ops['bruker']=True
@@ -137,6 +151,24 @@ def legacy_h5_db(folder, h5_db):
     return db
 
 
+def update_settings(settings, my_settings, indent=0):
+    """
+    suite2p>=1.0 settings updated with those of a preset, section by section:
+        nested dicts (e.g. "detection" > "cellpose_settings") are merged key by key,
+        so that the keys not given in the preset keep the suite2p defaults
+        (keys unknown to suite2p are ignored)
+    """
+    for key in my_settings:
+        if key not in settings:
+            continue
+        if isinstance(settings[key], dict) and isinstance(my_settings[key], dict):
+            print(indent*' '+' - ', key)
+            update_settings(settings[key], my_settings[key], indent=indent+10)
+        else:
+            print(indent*' '+' - ', key, ' = ', my_settings[key])
+            settings[key] = my_settings[key]
+
+
 def build_suite2p_options(folder,
                           my_settings):
 
@@ -169,17 +201,7 @@ def build_suite2p_options(folder,
         settings['diameter'] = (diameter, diameter)
         settings['fs'] = acq_freq
 
-        for key in my_settings:
-            if key in settings:
-                print(' - ', key)
-                if type(settings[key]==dict):
-                    for k in my_settings[key]:
-                        print(10*' ', key, k, ' = ', my_settings[key][k])
-                        if k in settings[key]:
-                            settings[key][k] = my_settings[key][k]
-                else:
-                    print('         changed -> ', my_settings[key])
-                    settings[key] = my_settings[key]
+        update_settings(settings, my_settings)
 
         np.save(os.path.join(folder, 'settings.npy'), settings)
 
@@ -243,21 +265,17 @@ def run_preprocessing(args):
         (os.path.isdir(os.path.join(args.CaImaging_folder, 'suite2p'))):
        shutil.rmtree(os.path.join(args.CaImaging_folder, 'suite2p'))
 
-    my_settings = copy.deepcopy(presets[args.setting_key])
-    my_settings['v1'] = is_v1(my_settings)
-    my_settings.setdefault('subsampling', False) # set by the UI, not by the presets
+    setting = settings_from_preset(args.setting_key)
+    build_suite2p_options(args.CaImaging_folder, setting)
 
-    build_suite2p_options(args.CaImaging_folder, my_settings)
-
-    if my_settings['v1']:
-        # "ops" was changed to "settings" in suite2p>=1.0
-        cmd = '%s -m suite2p --db "%s" --settings "%s" &' % (python_path_suite2p_env,
-                                         os.path.join(args.CaImaging_folder,'db.npy'),
-                                         os.path.join(args.CaImaging_folder,'settings.npy'))
-    else:
-        cmd = '%s -m suite2p --db "%s" --ops "%s" &' % (python_path_suite2p_env,
-                                         os.path.join(args.CaImaging_folder,'db.npy'),
-                                         os.path.join(args.CaImaging_folder,'ops.npy'))
+    # options file written by build_suite2p_options:
+    #   suite2p >= 1.0 ("v1" presets) -> settings.npy (--settings), older versions -> ops.npy (--ops)
+    option, options_file = ('--settings', 'settings.npy') if setting['v1'] else\
+                           ('--ops', 'ops.npy')
+    cmd = '%s -m suite2p --db "%s" %s "%s" &' % (python_path_suite2p_env,
+                                                 os.path.join(args.CaImaging_folder, 'db.npy'),
+                                                 option,
+                                                 os.path.join(args.CaImaging_folder, options_file))
 
     print('running "%s" \n ' % cmd)
     p = subprocess.Popen(cmd,
