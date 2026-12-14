@@ -10,7 +10,8 @@ from pynwb.ecephys import (
 )
 from hdmf.common import DynamicTable
 from physion.ephys.spike_sorting\
-      import read_kilosort_output, fetch_good_units
+      import read_kilosort_output, fetch_good_units,\
+             probe_file_from_table, read_recording
 
 def build_args_for_ephys(args, dataset, i, directory):
     args.NPX_folder = os.path.join(directory, dataset['Npx-Folder'][i])
@@ -20,6 +21,8 @@ def build_args_for_ephys(args, dataset, i, directory):
     args.electrode_range, args.electrode_subsampling = dataset['electrode-range'][i], dataset['electrode-subsampling'][i]
     args.bad_channels = dataset['bad-channels'][i]
     args.nStart, args.nStop = dataset['nStart'][i], dataset['nStop'][i]
+    # probe information when missing in the settings.xml (optional "probe-file" column)
+    args.probe_file = probe_file_from_table(dataset, i, directory)
     args.kilosort_folder = os.path.join(directory,
                               'kilosort4_output', 'sorter_output')
    # to update, hard-coded for now ...
@@ -300,15 +303,16 @@ def add_ephys(nwbfile, args,
     https://pynwb.readthedocs.io/en/dev/tutorials/domain/ecephys.html
     """
     try: # optional dependency (only needed here)
-        from spikeinterface.extractors import read_openephys
         import spikeinterface.full as si
     except ImportError as e:
         raise ImportError('the ephys dependencies are missing -> pip install "physion[ephys]"') from e
 
 
-    #   load the open-ephys data:
-    siRec = read_openephys(args.NPX_folder,
-                           stream_name=args.stream_name)
+    #   load the open-ephys data
+    #       (with the probe of the "probe-file" column of the DataTable if given)
+    siRec = read_recording(args.NPX_folder,
+                           stream_name=args.stream_name,
+                           probe_file=getattr(args, 'probe_file', None))
 
     #   load the probe info
     #   (recent spikeinterface (0.105) attaches the probe to the recording,
@@ -316,7 +320,8 @@ def add_ephys(nwbfile, args,
     probes = siRec.get_annotation('probes_info')
     if probes is None:
         if not siRec.has_probe():
-            raise ValueError('no probe information found in the settings.xml of %s' % args.NPX_folder)
+            raise ValueError('no probe information found in the settings.xml of %s\n' % args.NPX_folder+\
+                '   -> give the probe file (saved from Open Ephys) in the "probe-file" column of the DataTable')
         probes = [p.annotations for p in siRec.get_probegroup().probes]
 
     #       [!!] for later:

@@ -178,3 +178,5 @@ try:
                      '\n(current)' if (sx, sy)==defaults[:2] else ''), fontsize=7)
 finally:
     win.STAGE_X_SIGN, win.STAGE_Y_SIGN, win.STAGE_ANGLE_DEG = defaults
+
+# %%
