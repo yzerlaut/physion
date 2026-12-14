@@ -44,6 +44,17 @@ e.g. `-M` to choose the modalities, `--force_to_visualStimTimestamps` to use the
 
 The visual stimulation is realigned from the photodiode signal. The log of the stimulus presentation (`visual-stim-frames.npy`, see the [visual stimulation documentation](../visual_stim/README.md#3c-the-presentation-log)) is also stored in the NWB file (`Visual-Stim-Frames`, `Visual-Stim-Flags`, `Visual-Stim-Square`).
 
+## Window imaging: FOV coordinates on the window image
+
+When the NWB files are built from a `DataTable.xlsx`, the intrinsic imaging session of the mouse (window images, retinotopic maps, visual areas) and the zero landmark clicked in the window image are added as a `window` module (`add_window.py`), so that the 2P field of view can be shown on the window image and on the visual areas.
+
+The zero is clicked in the GUI (`Assembling` menu → `FOV coordinates`). To add (or with `--force`, replace) the `window` module in existing NWB files:
+```
+python -m physion.assembling.add_window path/to/DataTable.xlsx [--force]
+```
+
+See the full procedure (segmentation, zero, DataTable columns, rig calibration) in the [imaging documentation](../imaging/README.md#set-the-fov-coordinates-on-the-window-image).
+
 ## Fill the "Analysis" sheet of the `DataTable.xlsx` file
 
 ```
