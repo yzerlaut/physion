@@ -115,16 +115,18 @@ def add_ophys_processing_from_suite2p(save_folder, nwbfile, xml,
     iscell = np.load(os.path.join(pData_folder, 'iscell.npy')).astype(bool)
     suite2p_roi_ids = np.where(iscell[:, 0])[0]
 
-    if ops['nchannels']>1:
-        if os.path.isfile(os.path.join(pData_folder, 'redcell_manual.npy')):
-            redcell = np.load(os.path.join(pData_folder, 'redcell_manual.npy'))[iscell[:,0], :]
-        else:
-            print('\n'+30*'--')
-            print(15*' '+'[!!] no file found for the manual labelling of red cells (generate it with the red-cell labelling GUI) [!!] ')
-            print(15*' '+'[!!] taking the raw suite2p output with the classifier settings [!!] ')
-            print('\n'+30*'--')
-            redcell = np.load(os.path.join(pData_folder, 'redcell.npy'))[iscell[:,0], :]
-            
+    # red cells: manual labels (red-cell labelling GUI, also for 1-channel recordings labelled
+    # with a separate red picture), otherwise the suite2p classifier when 2 channels were recorded
+    redcell = None
+    if os.path.isfile(os.path.join(pData_folder, 'redcell_manual.npy')):
+        redcell = np.load(os.path.join(pData_folder, 'redcell_manual.npy'))[iscell[:,0], :]
+    elif ops['nchannels']>1:
+        print('\n'+30*'--')
+        print(15*' '+'[!!] no file found for the manual labelling of red cells (generate it with the red-cell labelling GUI) [!!] ')
+        print(15*' '+'[!!] taking the raw suite2p output with the classifier settings [!!] ')
+        print('\n'+30*'--')
+        redcell = np.load(os.path.join(pData_folder, 'redcell.npy'))[iscell[:,0], :]
+
     for fstr in file_strs:
         # transposing the traces to fill the NWB requirements ! (Ntime_samples, Nrois)
         traces.append(np.load(os.path.join(pData_folder, fstr))[iscell[:,0], :].T) 
@@ -141,7 +143,7 @@ def add_ophys_processing_from_suite2p(save_folder, nwbfile, xml,
         if 'iplane' in stat[0]:
             plane_ID[n] = stat[iscell[:,0]][n]['iplane']
 
-    if ops['nchannels']>1:
+    if redcell is not None:
         ps.add_column('redcell', 'two columns - redcell & probcell', redcell)
     ps.add_column('plane', 'one column - plane ID', plane_ID)
     ps.add_column('suite2p_roi_ID', 'one column - suite2p roi ID', suite2p_roi_ids)

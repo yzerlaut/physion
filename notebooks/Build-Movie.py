@@ -139,14 +139,14 @@ params =\
     "                                                ":""
 }
 # %%
-
+from physion.dataviz import snapshot
 time = 0
 
 for time in [67]:
 
     fig, AX = physion.dataviz.snapshot.layout()
 
-    physion.dataviz.snapshot.init_imaging(AX, params, data)
+    snapshot.init_imaging(AX, params, data)
     physion.dataviz.snapshot.plot_traces(AX, params, data)
     physion.dataviz.snapshot.init_screen(AX, data)
     physion.dataviz.snapshot.update_screen(AX, data, time)

@@ -33,6 +33,12 @@ natural_image_VSE_params = {"Image-ID":0,
 
 set_of_images_params = {"Image-ID":1}
 
+# value of the parameters set to None in the NWB files (see assembling/nwb.py)
+UNSET = 666
+
+def is_unset(value):
+    return (value is None) or (value==UNSET)
+
 
 class legacy_stim(visual_stim):
     """ stimulus of a former recording, with the images stored in the NWB file """
@@ -70,8 +76,16 @@ class legacy_stim(visual_stim):
         return im0
 
     def contrast_and_aperture(self, im0, index):
-        im1 = self.experiment['bg-color'][index]+\
-            self.experiment['contrast'][index]*(im0-0.5)
+        """
+        parameters not set in the former recording (666 in the NWB files: "None"):
+            the first versions had no "contrast" nor "radius" -> image as it is, full-field
+        """
+        contrast = self.experiment['contrast'][index]
+        if not is_unset(contrast):
+            im0 = self.experiment['bg-color'][index]+contrast*(im0-0.5)
+        if is_unset(self.experiment['radius'][index]):
+            return im0
+        im1 = im0
         return self.blank_surround(im1,
                         bg_color=self.experiment['bg-color'][index],
                           xcenter=self.experiment['x-center'][index],

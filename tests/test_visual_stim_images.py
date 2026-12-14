@@ -474,7 +474,9 @@ def test_assembling_multiprotocol_without_image_files(tmp_path, capsys):
 
     args = types.SimpleNamespace(datafolder=str(folder), verbose=True)
     metadata, protocol, *_ = prepare_metadata(args)
-    assert 'using the 3 images stored in the recording' in capsys.readouterr().out
+    # the images stored in the recording are used (no message, see visual_stim.build:
+    #   only a warning when a protocol has no image stored in the recording)
+    assert 'no image stored in the recording' not in capsys.readouterr().out
     assert not any('images-from-recording' in k for k in list(metadata)+list(protocol))
     assert protocol['Protocol-2-Image-ID-1'] == '1.jpg'
 

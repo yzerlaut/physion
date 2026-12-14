@@ -11,11 +11,12 @@
 
 # %%
 # load packages:
+import os, sys
 import numpy as np
-import sys
 sys.path += ['../src'] # add src code directory for physion
 import physion.utils.plot_tools as pt
 from physion.intrinsic.tools import *
+from physion.intrinsic.tools import save_segmentation, load_segmentation
 from physion.intrinsic.analysis import RetinotopicMapping
 import matplotlib.pylab as plt
 from PIL import Image
@@ -24,7 +25,8 @@ from PIL import Image
 # ## Load data
 
 # %%
-dataFolder = os.path.join(os.path.expanduser('~'), 'DATA', 
+# intrinsic imaging session folder
+dataFolder = os.path.join(os.path.expanduser('~'), 'DATA',
                         'physion_Demo-Datasets', 'PV-WT', 'retinotopic_mapping',
                         'PVTOM_BB_5')
 # retinotopic mapping data
@@ -86,6 +88,22 @@ ax.axis('off');
 #fig.savefig(os.path.join(os.path.expanduser('~'), # 'Desktop', 'fig.svg'))
 
 # %% [markdown]
+# # Save the segmentation
+#
+# writes "segmentation.npy" in the session folder (read back with `load_segmentation(dataFolder)`):
+# for each area its mask, its visual field sign (+1/-1) and its name,
+# plus the map size, the vasculature image and the segmentation parameters
+
+# %%
+# optional: name the areas, e.g. {'patch01':'V1', 'patch02':'LM'} (default: the patch keys)
+AREA_NAMES = {}
+
+segmentation = save_segmentation(trial, dataFolder,
+                                 area_names=AREA_NAMES,
+                                 vasculature_file='vasculature.tif',
+                                 vasculature_shape=imVasc.shape)
+
+# %% [markdown]
 # # Summary Plot
 
 # %%
@@ -124,8 +142,8 @@ for ax in AX:
     ax.axis('equal')
     ax.axis('off')    
 
-fig.savefig(os.path.join(os.path.expanduser('~'), 
-                        'Desktop', 'fig.svg'))
+# saved next to the segmentation, to check it by eye
+fig.savefig(os.path.join(dataFolder, 'segmentation.png'), dpi=150)
 # %% [markdown]
 ### Identify the Center (<20˚) of V1
 # 

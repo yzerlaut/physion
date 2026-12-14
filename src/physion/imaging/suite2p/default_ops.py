@@ -167,6 +167,7 @@ def default_ops():
         "prctile_baseline": 8.,  # optional (whether to use a percentile baseline)
         "neucoeff": 0.7,  # neuropil coefficient
         "version" : 'v0.9.3.dev528+gc88e1ba.d20240604',
+        "cellpose_settings": {"img": "max_proj / meanImg"},
         }
 
 

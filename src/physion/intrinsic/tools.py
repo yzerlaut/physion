@@ -585,3 +585,56 @@ def save_maps(maps, filename):
             Maps[m] = maps[m]
 
     np.save(filename, Maps)
+
+
+SEGMENTATION_FILE = 'segmentation.npy'
+
+def save_segmentation(trial, datafolder,
+                      area_names={},
+                      vasculature_file='vasculature.tif',
+                      vasculature_shape=None,
+                      filename=SEGMENTATION_FILE):
+    """
+    saves the visual areas of a segmentation (RetinotopicMappingTrial after "processTrial")
+        in "<datafolder>/segmentation.npy"
+
+    area_names: names of the areas, e.g. {'patch01':'V1', 'patch02':'LM'}
+                    (default: the patch keys)
+    vasculature_file / vasculature_shape: window image on which the areas are displayed
+                    (the maps are a subsampled version of it, same field of view)
+
+    saved dictionary:
+        'patches':  {key: {'mask': uint8 array (map size), 'sign': +1/-1, 'name': str}}
+        'map_shape', 'vasculature_file', 'vasculature_shape', 'params'
+    """
+    if not hasattr(trial, 'finalPatches'):
+        raise ValueError(' [!!] no "finalPatches" in the segmentation: run "trial.processTrial()" first [!!]')
+
+    if vasculature_shape is None:
+        vasc = os.path.join(datafolder, vasculature_file)
+        if os.path.isfile(vasc):
+            vasculature_shape = np.array(Image.open(vasc)).shape
+
+    map_shape = np.array(trial.altPosMap).shape
+    segmentation = {
+        'patches': {key: {'mask': np.array(patch.array, dtype=np.uint8),
+                          'sign': int(patch.sign),
+                          'name': area_names.get(key, key)}
+                    for key, patch in trial.finalPatches.items()},
+        'map_shape': map_shape,
+        'vasculature_file': vasculature_file,
+        'vasculature_shape': vasculature_shape,
+        'params': dict(trial.params),
+    }
+    np.save(os.path.join(datafolder, filename), segmentation)
+    print(' [ok] segmentation saved as: %s (%i areas)' %\
+            (os.path.join(datafolder, filename), len(segmentation['patches'])))
+    return segmentation
+
+
+def load_segmentation(datafolder, filename=SEGMENTATION_FILE):
+    """ visual areas saved by "save_segmentation", None if not there """
+    f = os.path.join(datafolder, filename)
+    if not os.path.isfile(f):
+        return None
+    return np.load(f, allow_pickle=True).item()

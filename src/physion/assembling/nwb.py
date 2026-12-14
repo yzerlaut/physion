@@ -19,6 +19,7 @@ from .subject import reformat_props, cleanup_keys, subject_template
 from .add_ophys import add_ophys # optical physiology
 from .add_ephys import build_args_for_ephys, add_ephys,\
         ephys_end_time # electrophysiology
+from .add_window import add_window # window imaging (intrinsic session)
 from .realign_from_photodiode import realign_from_photodiode
 from .dataset import read_spreadsheet, read_metadata
 from .tools import build_subsampling_from_freq, StartTime_to_day_seconds
@@ -66,6 +67,10 @@ def build_NWB_func(args, Subject=None):
     add_FaceCamera(nwbfile, metadata, NIdaq_Tstart, args)
     add_neuropixels(nwbfile, metadata, NIdaq_data, args)
     add_CaImaging(nwbfile, metadata, args)
+
+    # window imaging (intrinsic session of the mouse), when built from a DataTable
+    if (Subject is not None) and (getattr(args, 'window_info', None) is not None):
+        add_window(nwbfile, *args.window_info, verbose=args.verbose)
 
     return write_nwbfile(nwbfile, manager, args)
 
@@ -1060,6 +1065,9 @@ if __name__=='__main__':
             # resetting the datafodler
             args.datafolder = dataset['datafolder'][i]
             args.filename = ''
+
+            # window imaging: DataTable folder, "Subjects" row, "Recordings" row
+            args.window_info = (directory, Subject, dataset.iloc[i].to_dict())
 
             # building the options
             for key in ['force_to_visualStimTimestamps',
