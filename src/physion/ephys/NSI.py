@@ -1,7 +1,7 @@
 import numpy as np
 from scipy import signal
 from scipy.ndimage import gaussian_filter1d
-from physion.ephys.tools import compute_freq_envelope
+from physion.utils.wavelet import compute_freq_envelope
 
 
 ##################################################

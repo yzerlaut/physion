@@ -7,11 +7,13 @@ selection of channels (e.g. a brain region, see restrict_to_region):
     - self.selected_channels: rows of the electrodes table (all by default)
     - self.selected_units: indices of the units (self.nwbfile.units)
             whose main channel is in self.selected_channels
-    all ephys quantities (LFP, MUA, spikes, firing, spikeWaveforms, depths)
+    all ephys quantities (LFP, pLFP, MUA, spikes, firing, spikeWaveforms, depths)
         are restricted to these channels/units
 """
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 from physion.analysis import tools
+from physion.utils.wavelet import my_cwt
 
 
 def main_channel_of_waveforms(waveforms):
@@ -100,8 +102,13 @@ class EphysMixin:
         """ re-builds the ephys quantities already built (same time steps) """
         if hasattr(self, 'LFP'):
             self.build_LFP(verbose=verbose)
+        if hasattr(self, 'pLFP'):
+            self.build_pLFP(freqs=self.pLFP_freqs,
+                            smoothing=self.pLFP_smoothing,
+                            verbose=verbose)
         if hasattr(self, 'MUA'):
-            self.build_MUA(verbose=verbose)
+            self.build_MUA(smoothing=self.MUA_smoothing,
+                           verbose=verbose)
         if hasattr(self, 'spikes'):
             self.build_spikes(dt=self.t_spikes[1]-self.t_spikes[0], verbose=verbose)
         if hasattr(self, 'firing'):
@@ -173,6 +180,21 @@ class EphysMixin:
         setattr(self, 'channels_%s' % key, rows)
         setattr(self, 'depth_%s' % key, self.depth_of_electrodes(rows, key))
 
+    def smooth_series(self, key, smoothing, verbose=False):
+        """
+        gaussian smoothing along time of self.<key> (channels, timestamps),
+            of width "smoothing" (s, 0: none)
+
+        the value is stored (self.<key>_smoothing) so that rebuild_ephys keeps it
+        """
+        setattr(self, '%s_smoothing' % key, smoothing)
+        if smoothing>0:
+            dt = np.median(np.diff(getattr(self, 't_%s' % key)))
+            setattr(self, key, gaussian_filter1d(getattr(self, key), smoothing/dt,
+                                                 axis=1, mode='nearest'))
+            if verbose:
+                print(' - gaussian smoothing of %s (%.1f ms) ' % (key, 1e3*smoothing))
+
     def has_LFP(self):
         return ('LFP' in self.nwbfile.processing)
 
@@ -199,17 +221,81 @@ class EphysMixin:
         else:
             print(' %s --> "LFP" not available ...' % self.df_name)
 
+    def build_pLFP(self,
+                    freqs=np.linspace(40, 140, 20),
+                    smoothing=0,
+                    specific_time_sampling=None,
+                    interpolation='linear',
+                    verbose=False):
+        """
+        pLFP of the selected channels: self.pLFP (channels, timestamps), self.t_pLFP
+
+        for each channel, the envelope of the LFP in the "freqs" band (Hz):
+            maximum over "freqs" of the modulus of its wavelet transform
+            (physion.utils.wavelet.my_cwt, amplitude of the LFP sinusoids)
+            -- same channels and depths as the LFP (self.channels_pLFP, self.depth_pLFP) --
+
+        smoothing: width (s) of the gaussian smoothing along time (0: none),
+            (see smooth_series)
+        specific_time_sampling: returns the (smoothed) pLFP resampled at these times
+            -- self.pLFP and self.t_pLFP keep the sampling of the LFP --
+        """
+
+        if self.has_LFP():
+
+            self.build_LFP()  # current selection of channels
+            dt = np.median(np.diff(self.t_LFP))
+
+            # envelope: running maximum over the frequencies
+            #    (one frequency at a time to limit the memory load)
+            pLFP = np.zeros(self.LFP.shape)
+            for i in range(self.LFP.shape[0]):
+                for f in freqs:
+                    pLFP[i,:] = np.maximum(pLFP[i,:],
+                                           np.abs(my_cwt(self.LFP[i,:], [f], dt)[0]))
+
+            self.pLFP_freqs = np.array(freqs)
+            self.pLFP, self.t_pLFP = pLFP, self.t_LFP
+            self.channels_pLFP, self.depth_pLFP = self.channels_LFP, self.depth_LFP
+
+            self.smooth_series('pLFP', smoothing, verbose=verbose)
+
+            if verbose:
+                print(' [ok] --> "pLFP" built successfully ')
+
+            if specific_time_sampling is not None:
+                return np.array([\
+                    tools.resample(self.t_pLFP,
+                                    self.pLFP[i,:],
+                                    specific_time_sampling,
+                                    interpolation=interpolation,
+                                    verbose=verbose)\
+                                    for i in range(self.pLFP.shape[0])])
+        else:
+            print(' %s --> "pLFP" not available (no LFP) ...' % self.df_name)
+
     def has_MUA(self):
         return ('MUA' in self.nwbfile.processing)
 
     def build_MUA(self,
+                    smoothing=0,
                     specific_time_sampling=None,
                     interpolation='linear',
                     verbose=False):
+        """
+        MUA of the selected channels: self.MUA (channels, timestamps), self.t_MUA
+
+        smoothing: width (s) of the gaussian smoothing along time (0: none),
+            (see smooth_series)
+        specific_time_sampling: returns the (smoothed) MUA resampled at these times
+            -- self.MUA and self.t_MUA keep the sampling of the data --
+        """
 
         if self.has_MUA():
 
             self.build_electrical_series('MUA')
+
+            self.smooth_series('MUA', smoothing, verbose=verbose)
 
             if verbose:
                 print(' [ok] --> "MUA" built successfully ')
