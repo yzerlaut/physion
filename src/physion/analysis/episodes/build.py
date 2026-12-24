@@ -579,6 +579,28 @@ class EpisodeData:
         if self.verbose:
             print('  -> episodes loaded from: %s' % self.episode_filename(folder))
 
+    @classmethod
+    def from_file(cls, full_data, folder,
+                  protocol_id=None, protocol_name=None,
+                  verbose=False):
+        """
+        episodes saved with self.save(folder), without recomputing them:
+            ep = EpisodeData.from_file(data, './temp', protocol_name='bg-luminance')
+
+        full_data: the Data object of the NWB file (gives the filename and
+            the protocol ids, and becomes ep.data), the protocol is chosen
+            with "protocol_id" or "protocol_name" as in EpisodeData(...)
+        """
+        if (protocol_id is None) and (protocol_name is not None):
+            protocol_id = full_data.get_protocol_id(protocol_name)
+        elif protocol_id is None:
+            raise ValueError(' need to explicit the "protocol_id" or "protocol_name" ')
+        ep = cls.__new__(cls)  # no episode calculation
+        ep.data, ep.verbose, ep.protocol_id = full_data, verbose, protocol_id
+        ep.load(folder)
+        ep.data, ep.verbose = full_data, verbose
+        return ep
+
     def pre_post_statistics(self, **args):
         return pre_post_statistics(self, **args)
     def stat_test_for_evoked_responses(self, **args):
