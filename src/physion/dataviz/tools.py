@@ -1,5 +1,6 @@
-import os, sys, pathlib
+import os, sys, pathlib, contextlib
 import numpy as np
+import matplotlib as mpl
 import matplotlib.pylab as plt
 
 def default_color():
@@ -34,6 +35,121 @@ def shifted_stop(tlim, frac_shift=0.01):
     return tlim[1]+frac_shift*(tlim[1]-tlim[0])
 
 
+#############################################
+##   shared scales over several episodes  ###
+#############################################
+
+class SharedScales:
+    """
+    deferred drawing, to share the scales of the plots of several episodes
+        (time windows plotted next to each other, see dataviz.raw.plot)
+
+    the drawing functions (e.g. plot_scaled_signal) register their elements
+        instead of drawing them, then "flush" draws all of them at once,
+        with scales computed over all the episodes
+
+    an element is identified by its panel (set_panel), its drawing function
+        and its order of drawing within the panel: the same settings
+        draw the same elements, in the same order, for each episode
+    """
+    def __init__(self):
+        self.groups, self.panel, self.counts = {}, None, {}
+
+    def set_panel(self, key):
+        self.panel, self.counts = key, {}
+
+    def register(self, draw_function, item):
+        name = draw_function.__name__
+        i = self.counts.get(name, 0)
+        self.counts[name] = i+1
+        self.groups.setdefault((self.panel, name, i),
+                               (draw_function, []))[1].append(item)
+
+    def flush(self):
+        for draw_function, items in self.groups.values():
+            draw_function(items)
+        self.groups = {}
+
+
+SHARED_SCALES = None # active SharedScales (see shared_scales)
+
+@contextlib.contextmanager
+def shared_scales():
+    """
+    context in which the scales are shared:
+
+        with shared_scales() as scales:
+            for tlim, ax in zip(TLIMS, AX):
+                scales.set_panel(key) ; add_<key>(data, tlim, ax, ...)
+            scales.flush()
+    """
+    global SHARED_SCALES
+    SHARED_SCALES = SharedScales()
+    try:
+        yield SHARED_SCALES
+    finally:
+        SHARED_SCALES = None
+
+
+def draw_with_shared_scales(draw_function, item):
+    """
+    draw_function(items) draws a list of items with a common scale:
+        now (a single item) or at the flush of the shared scales (if active)
+    """
+    if SHARED_SCALES is None:
+        draw_function([item])
+    else:
+        SHARED_SCALES.register(draw_function, item)
+
+
+def tag_side(obj, side, parent=None):
+    """
+    tags an element drawn on the side ('left' or 'right') of a plot
+        (e.g. an inset axes: colorbar), see remove_side_elements
+    parent: the axes of the plot (for axes added to the figure)
+    """
+    obj._physion_side = side
+    obj._physion_parent = parent
+    return obj
+
+
+def remove_side_elements(ax, tlim, side):
+    """
+    removes the elements drawn on one side of the time window
+        (scale bars, labels, colorbars), for episodes plotted next to each other:
+        - texts and lines entirely before tlim[0] ('left') or after tlim[1] ('right')
+        - axes tagged with this side (tag_side)
+    """
+    def outside(x):
+        x = np.asarray(x, dtype=float)
+        return (x<=tlim[0]).all() if side=='left' else (x>=tlim[1]).all()
+
+    for text in list(ax.texts):
+        if isinstance(text, mpl.text.Annotation):
+            if text.xycoords!='data':
+                continue
+            x = text.xy[0]
+        elif text.get_transform()==ax.transData:
+            x = text.get_position()[0]
+        else:
+            continue
+        if outside(x):
+            text.remove()
+
+    for line in list(ax.lines):
+        if len(line.get_xdata())>0 and outside(line.get_xdata()):
+            line.remove()
+
+    for axes in list(ax.child_axes)+list(ax.figure.axes):
+        if (getattr(axes, '_physion_side', None)==side) and\
+                (axes in ax.child_axes or getattr(axes, '_physion_parent', None) is ax):
+            axes.remove()
+
+
+#############################################
+##           scaled signals          ########
+#############################################
+
 def plot_scaled_signal(data, 
                        ax, t, signal,
                        tlim, scale_bar,
@@ -43,39 +159,65 @@ def plot_scaled_signal(data,
                        lw=0.5):
     """
     # generic function to add scaled signal
+
+    the signal spans "ax_fraction_extent" from "ax_fraction_start":
+        from its min to its max over tlim (at least 1.1*scale_bar),
+        over all the episodes when the scales are shared (see shared_scales)
     """
+    draw_with_shared_scales(_draw_scaled_signals,
+                            dict(ax=ax, t=t, signal=np.asarray(signal),
+                                 tlim=tlim, scale_bar=scale_bar,
+                                 scale_side=scale_side,
+                                 ax_fraction_extent=ax_fraction_extent,
+                                 ax_fraction_start=ax_fraction_start,
+                                 color=color,
+                                 scale_unit_string=scale_unit_string,
+                                 lw=lw))
 
-    try:
-        scale_range = np.max([signal.max()-signal.min(), 1.1*scale_bar])
-        min_signal = signal.min()
-    except ValueError:
-        scale_range = scale_bar
-        min_signal = 0
 
-    ax.plot(t,
-            ax_fraction_start+(signal-min_signal)*ax_fraction_extent/scale_range,
-            color=color, lw=lw)
+def _draw_scaled_signals(items):
+    """ signals of plot_scaled_signal, drawn with a common scale """
 
-    if scale_side=='left':
-        tscale, side = shifted_start(tlim), 'right'
-    if scale_side=='right':
-        tscale, side = shifted_stop(tlim), 'left'
+    signals = [it['signal'] for it in items if it['signal'].size>0]
+    scale_bar = items[0]['scale_bar']
+    if len(signals)>0:
+        min_signal = np.min([np.nanmin(s) for s in signals])
+        max_signal = np.max([np.nanmax(s) for s in signals])
+        scale_range = np.max([max_signal-min_signal, 1.1*scale_bar])
+    else:
+        scale_range, min_signal = scale_bar, 0
 
-    # add scale bar
-    if scale_side!='':
-        ax.plot(tscale*np.ones(2),
-                ax_fraction_start+scale_bar*np.arange(2)*ax_fraction_extent/scale_range,
-                color=color, lw=1)
+    for it in items:
 
-    # add annotation
-    if '%' in scale_unit_string:
-        ax.annotate(str(' '+scale_unit_string+' ') % scale_bar,
-                (tscale, ax_fraction_start),
-                ha=side, color=color, xycoords='data', fontsize=7)
-    elif scale_unit_string!='':
-        ax.annotate(scale_unit_string,
-                (tscale, ax_fraction_start),
-                ha=side, color=color, xycoords='data', fontsize=7)
+        ax, tlim = it['ax'], it['tlim']
+        extent, start = it['ax_fraction_extent'], it['ax_fraction_start']
+        color, scale_side = it['color'], it['scale_side']
+        scale_unit_string = it['scale_unit_string']
+
+        ax.plot(it['t'],
+                start+(it['signal']-min_signal)*extent/scale_range,
+                color=color, lw=it['lw'])
+
+        if scale_side=='left':
+            tscale, side = shifted_start(tlim), 'right'
+        if scale_side=='right':
+            tscale, side = shifted_stop(tlim), 'left'
+
+        # add scale bar
+        if scale_side!='':
+            ax.plot(tscale*np.ones(2),
+                    start+scale_bar*np.arange(2)*extent/scale_range,
+                    color=color, lw=1)
+
+        # add annotation
+        if '%' in scale_unit_string:
+            ax.annotate(str(' '+scale_unit_string+' ') % scale_bar,
+                    (tscale, start),
+                    ha=side, color=color, xycoords='data', fontsize=7)
+        elif scale_unit_string!='':
+            ax.annotate(scale_unit_string,
+                    (tscale, start),
+                    ha=side, color=color, xycoords='data', fontsize=7)
 
 
 def add_bar_annotations(ax,

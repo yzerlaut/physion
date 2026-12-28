@@ -69,6 +69,7 @@ def add_CaImagingRaster(data, tlim, ax, raster=None,
             if axb is None:
                 axb = pt.inset(ax, [bar_inset_start, fig_fraction_start+.1*fig_fraction,
                                     bar_inset_width, .6*fig_fraction], facecolor='w')
+                dv_tools.tag_side(axb, 'left', parent=ax)
 
             cb = plt.colorbar(ims, cax=axb)
             cb.set_ticks([])

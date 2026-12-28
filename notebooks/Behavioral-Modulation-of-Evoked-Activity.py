@@ -42,7 +42,7 @@ figRaw, _ = plot(data,
                 tlim=[t0,t0+300],
                 settings=\
                 find_default_plot_settings(data, 
-                                            with_subsampling=True))
+                                            subsampling_factor=10))
 
 # %% [markdown]
 # ## Split Episodes according to Behavioral States

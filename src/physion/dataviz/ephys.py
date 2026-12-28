@@ -350,7 +350,8 @@ def add_spectrogram(data, tlim, ax,
             None: all of them
     freqs: frequencies (Hz), one row of the image each (equally spaced rows)
     normalization: None (amplitude, in the units of the signal)
-                   or "per-freq" (each frequency divided by its mean over tlim)
+                   or "per-freq" (each frequency divided by its mean over tlim,
+                                  over all the episodes if several, see plot)
     smoothing: width (s) of the gaussian smoothing of the spectrogram
             along time (0: none)
     colorbar: color scale bar of the amplitude, on the right of the plot,
@@ -418,46 +419,76 @@ def add_spectrogram(data, tlim, ax,
     cond = (t>=tlim[0]) & (t<=tlim[1])
     t, amplitude = t[cond], amplitude[:,cond]
 
-    if normalization=='per-freq':
-        amplitude /= amplitude.mean(axis=1, keepdims=True)
+    # drawn with a common scale over the episodes (if shared, see plot)
+    dv_tools.draw_with_shared_scales(_draw_spectrograms,
+            dict(ax=ax, tlim=tlim, t=t, dt=dt, amplitude=amplitude,
+                 freqs=freqs, key=key, cmap=cmap, normalization=normalization,
+                 colorbar=colorbar, bar_inset_start=bar_inset_start,
+                 bar_inset_width=bar_inset_width, bar_height=bar_height,
+                 fig_fraction_start=fig_fraction_start,
+                 fig_fraction=fig_fraction,
+                 color=color, name=name))
 
-    # one row per frequency, low frequencies at the bottom
-    y = fig_fraction_start+fig_fraction*np.arange(len(freqs)+1)/len(freqs)
-    im = ax.pcolormesh(np.concatenate([t-dt/2., [t[-1]+dt/2.]]), y, amplitude,
-                       cmap=cmap, shading='flat', rasterized=True)
 
-    if colorbar:
-        # (data coordinates: follows the final limits of the plot)
+def _draw_spectrograms(items):
+    """
+    spectrograms of add_spectrogram (one per episode), with a common scale:
+        normalization ("per-freq": by the mean over all the episodes)
+        and color range (min and max over all the episodes)
+    """
+    it0 = items[0]
+    amplitudes = [it['amplitude'] for it in items]
+    if it0['normalization']=='per-freq':
+        mean = np.concatenate(amplitudes, axis=1).mean(axis=1, keepdims=True)
+        amplitudes = [a/mean for a in amplitudes]
+    vmin = np.min([a.min() for a in amplitudes if a.size>0])
+    vmax = np.max([a.max() for a in amplitudes if a.size>0])
+    unit = 'x' if it0['normalization']=='per-freq' else '$\\mu$V'
+
+    for it, amplitude in zip(items, amplitudes):
+
+        ax, tlim, t, dt, freqs = it['ax'], it['tlim'], it['t'], it['dt'], it['freqs']
+        fig_fraction_start, fig_fraction = it['fig_fraction_start'], it['fig_fraction']
+        color = it['color']
+
+        # one row per frequency, low frequencies at the bottom
+        y = fig_fraction_start+fig_fraction*np.arange(len(freqs)+1)/len(freqs)
+        im = ax.pcolormesh(np.concatenate([t-dt/2., [t[-1]+dt/2.]]), y, amplitude,
+                           cmap=it['cmap'], vmin=vmin, vmax=vmax,
+                           shading='flat', rasterized=True)
+
         T = tlim[1]-tlim[0]
-        axb = ax.inset_axes([tlim[1]+bar_inset_start*T,
-                             fig_fraction_start+(1-bar_height)/2.*fig_fraction,
-                             bar_inset_width*T, bar_height*fig_fraction],
-                            transform=ax.transData)
-        cb = plt.colorbar(im, cax=axb)
-        cb.set_ticks([])
-        cb.outline.set_visible(False)
-        # min and max values above and below the bar (as add_CaImagingRaster)
-        unit = 'x' if normalization=='per-freq' else '$\\mu$V'
-        axb.annotate('%.3g%s' % (amplitude.max(), unit), (0.5, 1.02),
-                     xycoords='axes fraction', ha='center', va='bottom',
-                     fontsize=5, color=color)
-        axb.annotate('%.3g%s' % (amplitude.min(), unit), (0.5, -0.02),
-                     xycoords='axes fraction', ha='center', va='top',
-                     fontsize=5, color=color)
+        if it['colorbar']:
+            # (data coordinates: follows the final limits of the plot)
+            axb = ax.inset_axes([tlim[1]+it['bar_inset_start']*T,
+                                 fig_fraction_start+(1-it['bar_height'])/2.*fig_fraction,
+                                 it['bar_inset_width']*T, it['bar_height']*fig_fraction],
+                                transform=ax.transData)
+            dv_tools.tag_side(axb, 'right')
+            cb = plt.colorbar(im, cax=axb)
+            cb.set_ticks([])
+            cb.outline.set_visible(False)
+            # min and max values above and below the bar (as add_CaImagingRaster)
+            axb.annotate('%.3g%s' % (vmax, unit), (0.5, 1.02),
+                         xycoords='axes fraction', ha='center', va='bottom',
+                         fontsize=5, color=color)
+            axb.annotate('%.3g%s' % (vmin, unit), (0.5, -0.02),
+                         xycoords='axes fraction', ha='center', va='top',
+                         fontsize=5, color=color)
 
-    # frequency range
-    for f, ypos, va in zip([freqs[0], freqs[-1]], [y[0], y[-1]], ['bottom', 'top']):
-        ax.annotate('%gHz ' % float('%.2g' % f), (dv_tools.shifted_start(tlim), ypos),
-                    xycoords='data', color=color, ha='right', va=va, fontsize=6)
+        # frequency range
+        for f, ypos, va in zip([freqs[0], freqs[-1]], [y[0], y[-1]], ['bottom', 'top']):
+            ax.annotate('%gHz ' % float('%.2g' % f), (dv_tools.shifted_start(tlim), ypos),
+                        xycoords='data', color=color, ha='right', va=va, fontsize=6)
 
-    # name on the right (after the colorbar)
-    name = '%s spectro.' % key if name is None else name
-    if colorbar:
-        ax.annotate(' '+name,
-                    (tlim[1]+(bar_inset_start+bar_inset_width)*(tlim[1]-tlim[0]),
-                     fig_fraction_start+fig_fraction/2.),
-                    xycoords='data', color=color, va='center',
-                    annotation_clip=False)
-    else:
-        dv_tools.add_name_annotation(data, ax, name,
-                tlim, fig_fraction, fig_fraction_start, color=color)
+        # name on the right (after the colorbar)
+        name = '%s spectro.' % it['key'] if it['name'] is None else it['name']
+        if it['colorbar']:
+            ax.annotate(' '+name,
+                        (tlim[1]+(it['bar_inset_start']+it['bar_inset_width'])*T,
+                         fig_fraction_start+fig_fraction/2.),
+                        xycoords='data', color=color, va='center',
+                        annotation_clip=False)
+        else:
+            dv_tools.add_name_annotation(None, ax, name,
+                    tlim, fig_fraction, fig_fraction_start, color=color)

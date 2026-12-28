@@ -368,7 +368,7 @@ OVERLAYS = ['visual_stim', 'opto', 'intervals']
 
 def find_default_plot_settings(data, 
                                keys=None,
-                               with_subsampling=False,
+                               subsampling_factor=1,
                                Nmax=7):
     """
     default plot settings (for plot) of the modalities of the datafile
@@ -382,6 +382,9 @@ def find_default_plot_settings(data,
            "spikes": raster of the spikes, "rate": mean firing rate of the units,
            quantities not available in the file are skipped --
           None: panels in the default order (MODALITIES, from the bottom)
+    subsampling_factor: multiplies the default "subsampling" of all the keys
+        (e.g. 0.1: 10 times more points, 5: lighter plots of long recordings),
+        rounded to an integer >= 1 (1 = all points)
     returns the settings for plot: first key = top panel
     """
     settings = {}
@@ -429,13 +432,13 @@ def find_default_plot_settings(data,
         elif key=='dFoF':
             # 
             settings['CaImaging'] = dict(fig_fraction=4, 
-                                        subsampling=10 if with_subsampling else 1, 
+                                        subsampling=1, 
                                         subquantity='dFoF', color='#2ca02c',
                                         roiIndices=np.sort(np.random.choice(np.arange(data.nROIs),
                                             np.min([Nmax, data.nROIs]), replace=False)))
 
             settings['CaImagingRaster'] = dict(fig_fraction=3, 
-                                           subsampling=10 if with_subsampling else 1, 
+                                           subsampling=1, 
                                            roiIndices='all',
                                            normalization='per-line',
                                            subquantity='dF/F')
@@ -480,7 +483,85 @@ def find_default_plot_settings(data,
         # built from the bottom panel up (MODALITIES order) -> top first
         settings = dict(reversed(list(settings.items())))
 
+    # subsampling: integer >= 1 (None: automatic, e.g. spectrogram)
+    for key in settings:
+        if settings[key].get('subsampling', None) is not None:
+            settings[key]['subsampling'] = \
+                max([1, int(round(settings[key]['subsampling']*subsampling_factor))])
+
     return settings
+
+
+def panels_layout(settings, bottom_up=False):
+    """
+    copy of the settings with the vertical position of the panels
+        ("fig_fraction_start" and "fig_fraction", in fraction of the plot height)
+
+    panels: all keys but the overlays (OVERLAYS), stacked from the top
+        (first key = top panel, bottom_up=True: first key = bottom panel),
+        with the default size of the key if no "fig_fraction" is given
+        (sizes relative to each other)
+    """
+    settings = {key:dict(settings[key]) for key in settings}
+
+    panels = [key for key in settings if key not in OVERLAYS]
+    if not bottom_up:
+        panels = panels[::-1] # (positions computed from the bottom)
+    for key in panels:
+        if 'fig_fraction' not in settings[key]:
+            settings[key]['fig_fraction'] = \
+                default_options[key]['fig_fraction'] if key in default_options else 1
+
+    fig_fraction_full, fstart = \
+            np.sum([settings[key]['fig_fraction'] for key in panels]), 0
+
+    for key in panels:
+        settings[key]['fig_fraction_start'] = fstart
+        settings[key]['fig_fraction'] = settings[key]['fig_fraction']/fig_fraction_full
+        fstart += settings[key]['fig_fraction']
+
+    return settings
+
+
+def split_axes(ax, durations, wspace=0.02):
+    """
+    replaces the axes "ax" by axes side by side, of widths proportional
+        to "durations" (same time scale), separated by "wspace"
+        (in fraction of the width of "ax")
+    """
+    fig, pos = ax.figure, ax.get_position()
+    ax.remove()
+    space = wspace*pos.width
+    width = pos.width-space*(len(durations)-1)
+    AX, x = [], pos.x0
+    for duration in durations:
+        w = width*duration/np.sum(durations)
+        AX.append(fig.add_axes([x, pos.y0, w, pos.height]))
+        x += w+space
+    return AX
+
+
+def plot_window(data, tlim, ax, settings, scales=None):
+    """
+    draws the quantities of the settings (positioned with panels_layout)
+        over the time window "tlim" in the axes "ax":
+        calls add_<key>(data, tlim, ax, **settings[key]) for each key
+
+    scales: shared scales (see dv_tools.shared_scales), None: not shared
+    """
+    for key in settings:
+        if scales is not None:
+            scales.set_panel(key)
+        globals()['add_%s' % key](data=data, tlim=tlim, ax=ax, **settings[key])
+
+
+def add_time_bar(ax, tlim, Tbar):
+    """ time scale bar, at the top left of the plot """
+    color = dv_tools.default_color()
+    ax.plot([dv_tools.shifted_start(tlim), dv_tools.shifted_start(tlim)+Tbar],
+            [1.,1.], lw=1, color=color)
+    ax.annotate((' %is' % Tbar if Tbar>=1 else  '%.1fs' % Tbar) ,
+                [dv_tools.shifted_start(tlim), 1.02], color=color)
 
 
 def plot(data,
@@ -493,76 +574,95 @@ def plot(data,
          black=False, 
          grey_co=[], 
          black_co=[],
-         bottom_up=False):
+         bottom_up=False,
+         wspace=0.02):
     """
     raw data plot: one panel per key of "settings" (see default_options)
         panels stacked from the top: the first key of the settings is the top panel
         (bottom_up=True: the first key is the bottom panel, former convention)
         overlays (OVERLAYS: "visual_stim", "opto", "intervals") have no panel
+
+    tlim: a time window [t0, t1]
+          or a list of time windows [[t0, t1], [t2, t3], ...]:
+            plotted from left to right, as many plots side by side,
+            with the same scales for all the quantities:
+              - same time scale: widths proportional to the durations
+              - same amplitude scales (min and max over all the windows,
+                see dv_tools.shared_scales) and color ranges
+              - scale bars and labels on the left of the first window
+                and on the right of the last one, time bar on the first one
+    ax: axes (a list of axes, one per window, or one axes split between the windows)
+    wspace: space between the windows (in fraction of the full width)
+    Tbar: time scale bar (s), 0: about 1/30 of the full duration
+
+    returns fig, ax  (fig, AX: the list of axes, for a list of windows)
     """
+    several = (np.ndim(tlim)==2)
+    TLIMS = [list(t) for t in tlim] if several else [list(tlim)]
+
+    # figure and axes (one per window)
     if ax is None:
         fig, ax = pt.figure(**fig_args)
     else:
         fig = None
+    if isinstance(ax, (list, tuple, np.ndarray)):
+        AX = list(ax)
+        if len(AX)!=len(TLIMS):
+            raise ValueError(' %i axes for %i time windows ' % (len(AX), len(TLIMS)))
+    elif len(TLIMS)>1:
+        AX = split_axes(ax, [t[1]-t[0] for t in TLIMS], wspace=wspace)
+    else:
+        AX = [ax]
 
-    # panels: all but the overlays ("visual_stim", "opto", "intervals"),
-    #    with the default size of the key if no "fig_fraction" is given
-    panels = [key for key in settings if key not in OVERLAYS]
-    if not bottom_up:
-        panels = panels[::-1] # (positions computed from the bottom)
-    for key in panels:
-        if 'fig_fraction' not in settings[key]:
-            settings[key]['fig_fraction'] = \
-                default_options[key]['fig_fraction'] if key in default_options else 1
+    settings = panels_layout(settings, bottom_up=bottom_up)
 
-    fig_fraction_full, fstart = \
-            np.sum([settings[key]['fig_fraction']\
-                             for key in panels]), 0
+    if len(TLIMS)==1:
+        plot_window(data, TLIMS[0], AX[0], settings)
+    else:
+        with dv_tools.shared_scales() as scales:
+            for tlim, ax in zip(TLIMS, AX):
+                plot_window(data, tlim, ax, settings, scales=scales)
+            scales.flush()
+        # scale bars and labels only on the sides of the whole plot
+        for i, (tlim, ax) in enumerate(zip(TLIMS, AX)):
+            if i>0:
+                dv_tools.remove_side_elements(ax, tlim, 'left')
+            if i<len(TLIMS)-1:
+                dv_tools.remove_side_elements(ax, tlim, 'right')
 
-    for key in panels:
-        settings[key]['fig_fraction_start'] = fstart
-        settings[key]['fig_fraction'] = settings[key]['fig_fraction']/fig_fraction_full
-        fstart += settings[key]['fig_fraction']
-
-    for key in settings:
-        exec('add_%s(data=data, tlim=tlim, ax=ax, **settings[key])' % key)
-    
-    # time scale bar
+    # time scale bar (on the first window)
     if Tbar==0.:
-        Tbar = np.max([int((tlim[1]-tlim[0])/30.), 1])
+        Tbar = np.max([int(np.sum([t[1]-t[0] for t in TLIMS])/30.), 1])
+    add_time_bar(AX[0], TLIMS[0], Tbar)
 
-    ax.plot([dv_tools.shifted_start(tlim), dv_tools.shifted_start(tlim)+Tbar], [1.,1.], lw=1, color=dv_tools.default_color())
-    ax.annotate((' %is' % Tbar if Tbar>=1 else  '%.1fs' % Tbar) ,
-                [dv_tools.shifted_start(tlim), 1.02], color=dv_tools.default_color())#, fontsize=9)
+    for tlim, ax in zip(TLIMS, AX):
 
-    ax.axis('off')
-    ax.set_xlim([dv_tools.shifted_start(tlim)-0.01*(tlim[1]-tlim[0]),tlim[1]+0.01*(tlim[1]-tlim[0])])
-    ax.set_ylim([-0.05,1.05])
-    
-    if black:
-        ax.axvspan(black_co[0], black_co[1], color='gray', zorder=1)
+        ax.axis('off')
+        ax.set_xlim([dv_tools.shifted_start(tlim)-0.01*(tlim[1]-tlim[0]),
+                     tlim[1]+0.01*(tlim[1]-tlim[0])])
+        ax.set_ylim([-0.05,1.05])
 
-    if grey:
-        ax.axvspan(grey_co[0], grey_co[1], color='lightgrey', zorder=1)
+        if black:
+            ax.axvspan(black_co[0], black_co[1], color='gray', zorder=1)
 
-    if zoom_area is not None:
-        #ax.fill_between(zoom_area, [0,0], [1,1],  color='k', alpha=.2, lw=0)
-        #outline is more clear
-        if isinstance(zoom_area[0], (list, tuple)):  # multiple regions
-            zoom_regions = zoom_area
-        else:  # single region
-            zoom_regions = [zoom_area]
+        if grey:
+            ax.axvspan(grey_co[0], grey_co[1], color='lightgrey', zorder=1)
 
-        for zr in zoom_regions:
-            rect = patches.Rectangle((zr[0], 0),    # bottom-left corner (x,y)
-                                    zr[1]-zr[0], # width
-                                    1,                  # height
-                                    linewidth=1.5,
-                                    edgecolor='white',#edgecolor='black',
-                                    facecolor='none', 
-                                    zorder=3)
-            ax.add_patch(rect)
-    
-    return fig, ax
+        if zoom_area is not None:
+            #outline is more clear
+            if isinstance(zoom_area[0], (list, tuple)):  # multiple regions
+                zoom_regions = zoom_area
+            else:  # single region
+                zoom_regions = [zoom_area]
 
+            for zr in zoom_regions:
+                rect = patches.Rectangle((zr[0], 0),    # bottom-left corner (x,y)
+                                        zr[1]-zr[0], # width
+                                        1,                  # height
+                                        linewidth=1.5,
+                                        edgecolor='white',#edgecolor='black',
+                                        facecolor='none', 
+                                        zorder=3)
+                ax.add_patch(rect)
 
+    return fig, (AX if several else AX[0])
