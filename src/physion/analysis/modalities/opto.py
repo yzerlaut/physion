@@ -7,6 +7,26 @@ import numpy as np
 from physion.analysis import tools
 
 
+def compute_opto_periods(data):
+    """
+    (start, stop) times of the periods where the opto is on
+        (the digital signal of the LED is > 0), computed once per data file
+
+    data: any object with "build_opto" setting "opto" and "t_opto"
+        (e.g. physion.analysis.read_NWB.Data)
+        -> (t_on, t_off) arrays
+    """
+    if getattr(data, '_opto_periods', None) is None:
+        data.build_opto(verbose=False)
+        on = (np.asarray(data.opto).flatten()>0).astype(int)
+        t = np.asarray(data.t_opto).flatten()
+        # 0->1 and 1->0 transitions (opto on at the start / at the end included)
+        changes = np.diff(np.concatenate([[0], on, [0]]))
+        istart, istop = np.flatnonzero(changes==1), np.flatnonzero(changes==-1)
+        data._opto_periods = (t[istart], t[np.clip(istop, 0, len(t)-1)])
+    return data._opto_periods
+
+
 class OptoMixin:
 
     def has_opto(self):
@@ -39,15 +59,6 @@ class OptoMixin:
     def opto_periods(self):
         """
         (start, stop) times of the periods where the opto is on
-            (the digital signal of the LED is > 0), computed once per data file
-            -> (t_on, t_off) arrays
+            -> (t_on, t_off) arrays (see compute_opto_periods)
         """
-        if getattr(self, '_opto_periods', None) is None:
-            self.build_opto(verbose=False)
-            on = (np.asarray(self.opto).flatten()>0).astype(int)
-            t = np.asarray(self.t_opto).flatten()
-            # 0->1 and 1->0 transitions (opto on at the start / at the end included)
-            changes = np.diff(np.concatenate([[0], on, [0]]))
-            istart, istop = np.flatnonzero(changes==1), np.flatnonzero(changes==-1)
-            self._opto_periods = (t[istart], t[np.clip(istop, 0, len(t)-1)])
-        return self._opto_periods
+        return compute_opto_periods(self)

@@ -33,7 +33,7 @@ def zoom_view(ax, data, args, tlim=[300,420]):
     settings['visual_stim'] = dict(fig_fraction=0, color='black',
                                   with_screen_inset=True)
 
-    plot_raw(data, bottom_up=True, tlim, 
+    plot_raw(data, tlim, bottom_up=True, 
              settings=settings, Tbar=10, ax=ax)
 
 

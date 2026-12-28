@@ -7,13 +7,14 @@ from scipy.ndimage import gaussian_filter1d
 from physion.dataviz.tools import convert_times_to_indices, convert_index_to_time,\
         convert_time_to_index, scale_and_position, settings
 from physion.pupil import process
+from physion.analysis.modalities.opto import compute_opto_periods
 
 def opto_periods(data):
     """
     (start, stop) times of the periods where the opto is on
         (the digital signal is > 0), computed once per data file
     """
-    return data.opto_periods()
+    return compute_opto_periods(data)
 
 
 def raw_data_plot(self, tzoom):
