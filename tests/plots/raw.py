@@ -25,6 +25,7 @@ settings={'CaImagingRaster':dict(fig_fraction=4,
 
 
 fig, ax = physion.dataviz.raw.plot(data, [10, 500],
+                                   bottom_up=True,
                                    settings=settings, 
                                    Tbar=5)
 

@@ -99,7 +99,7 @@ def generate_figs(nwbfile,
     # ## --- FULL RECORDING VIEW --- 
     fig, ax = pt.plt.subplots(1, figsize=(7, 2.5))
     pt.plt.subplots_adjust(bottom=0, top=0.9, left=0.1, right=0.9)
-    plot_raw(data, data.tlim, 
+    plot_raw(data, bottom_up=True, data.tlim, 
               settings={'running':dict(fig_fraction=1, subsampling=2, color='blue'),
                         'FaceMotion':dict(fig_fraction=1, subsampling=2, color='purple'),
                         'pupil':dict(fig_fraction=1, subsampling=2, color='red'),
@@ -138,7 +138,7 @@ def zoom_light_conditions(data):
     fig, ax = pt.plt.subplots(1, figsize=(7, 3.5))
     pt.plt.subplots_adjust(bottom=0, top=0.9, left=0.1, right=0.9)
 
-    _, Ax = plot_raw(data, data.tlim, 
+    _, Ax = plot_raw(data, bottom_up=True, data.tlim, 
                       settings={'running':dict(fig_fraction=1, subsampling=1, color='blue'),
                                 'facemotion':dict(fig_fraction=1, subsampling=1, color='purple'),
                                 'pupil':dict(fig_fraction=1, subsampling=1, color='red'),
@@ -167,7 +167,7 @@ def zoom_light_conditions(data):
         pt.plt.subplots_adjust(bottom=0, top=0.9, left=0.1, right=0.9)
         ax.annotate('%s  -- t=%.1fmin  ' % (key, tlim[1]/60), (1,1), 
                      ha='right', xycoords='axes fraction', size=8)
-        plot_raw(data, tlim, 
+        plot_raw(data, bottom_up=True, tlim, 
                  settings={'photodiode':dict(fig_fraction=0.5, subsampling=1, color='grey'),
                             'running':dict(fig_fraction=1, subsampling=1, color='blue'),
                             'facemotion':dict(fig_fraction=1, subsampling=1, color='purple'),

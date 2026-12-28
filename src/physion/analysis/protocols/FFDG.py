@@ -111,7 +111,7 @@ def generate_figs(nwbfile,
 
     fig, ax = pt.plt.subplots(1, figsize=(7, 2.5))
     pt.plt.subplots_adjust(bottom=0, top=0.9, left=0.05, right=0.95)
-    plot_raw(data, data.tlim, 
+    plot_raw(data, bottom_up=True, data.tlim, 
               settings={'running':dict(fig_fraction=1, subsampling=2, color='blue'),
                         'FaceMotion':dict(fig_fraction=1, subsampling=2, color='purple'),
                         'pupil':dict(fig_fraction=1, subsampling=2, color='red'),
@@ -135,7 +135,7 @@ def generate_figs(nwbfile,
     pt.plt.subplots_adjust(bottom=0, top=0.9, left=0.05, right=0.95)
     ax.annotate('t=%.1fmin  ' % (tlim[1]/60), (1,1), 
                  ha='right', xycoords='axes fraction', size=8)
-    plot_raw(data, tlim, 
+    plot_raw(data, bottom_up=True, tlim, 
               settings={'photodiode':dict(fig_fraction=0.5, subsampling=1, color='grey'),
                         'running':dict(fig_fraction=1, subsampling=1, color='blue'),
                         'facemotion':dict(fig_fraction=1, subsampling=1, color='purple'),
@@ -160,7 +160,7 @@ def generate_figs(nwbfile,
     pt.plt.subplots_adjust(bottom=0, top=0.9, left=0.05, right=0.95)
     ax.annotate('t=%.1fmin  ' % (tlim[1]/60), (1,1), 
                  ha='right', xycoords='axes fraction', size=8)
-    plot_raw(data, tlim, 
+    plot_raw(data, bottom_up=True, tlim, 
               settings={'photodiode':dict(fig_fraction=0.5, subsampling=1, color='grey'),
                         'running':dict(fig_fraction=1, subsampling=1, color='blue'),
                         'facemotion':dict(fig_fraction=1, subsampling=1, color='purple'),
@@ -185,7 +185,7 @@ def generate_figs(nwbfile,
     pt.plt.subplots_adjust(bottom=0, top=0.9, left=0.05, right=0.95)
     ax.annotate('t=%.1fmin  ' % (tlim[1]/60), (1,1), 
                  ha='right', xycoords='axes fraction', size=8)
-    plot_raw(data, tlim, 
+    plot_raw(data, bottom_up=True, tlim, 
               settings={'photodiode':dict(fig_fraction=0.5, subsampling=1, color='grey'),
                         'running':dict(fig_fraction=1, subsampling=1, color='blue'),
                         'facemotion':dict(fig_fraction=1, subsampling=1, color='purple'),
@@ -328,7 +328,7 @@ def zoom_light_conditions(data):
     pt.plt.subplots_adjust(bottom=0, top=0.9, left=0.05, right=0.95)
 
     tlim = [50, 900]
-    _, ax = plot_raw(data, tlim, 
+    _, ax = plot_raw(data, bottom_up=True, tlim, 
                       settings={'running':dict(fig_fraction=1, subsampling=1, color='blue'),
                                 'facemotion':dict(fig_fraction=1, subsampling=1, color='purple'),
                                 'pupil':dict(fig_fraction=1, subsampling=1, color='red'),

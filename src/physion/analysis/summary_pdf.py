@@ -163,7 +163,7 @@ def generate_raw_data_figs(data, ax, args,
                                           subquantity='dFoF')
 
     from physion.dataviz.raw import plot
-    plot(data, data.tlim, 
+    plot(data, data.tlim, bottom_up=True, 
               settings=settings, Tbar=30, ax=ax)
 
     ax.annotate('full recording: %.1fmin  ' % ((data.tlim[1]-data.tlim[0])/60), (1,1), 

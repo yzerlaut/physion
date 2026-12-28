@@ -1,8 +1,10 @@
 import numpy as np
+import matplotlib.pyplot as plt
 from scipy.ndimage import gaussian_filter1d
 
 import physion.utils.plot_tools as pt
 from physion.dataviz import tools as dv_tools
+from physion.utils.wavelet import my_cwt, Morlet_Wavelet_Decay
 
 def contact_position(data, i):
     """ position of the contact on the probe (um), "x", "y" in former files """
@@ -320,3 +322,142 @@ def add_pLFP(data, tlim, ax,
                      vicinity_factor=vicinity_factor,
                      smoothing=smoothing, scale=scale, color=color,
                      nTraces=nTraces, scale_side=scale_side)
+
+
+def add_spectrogram(data, tlim, ax,
+                    key='LFP',
+                    channels=None,
+                    freqs=np.linspace(0.5, 20, 20),
+                    cmap=None,
+                    normalization=None,
+                    smoothing=0,
+                    subsampling=None,
+                    colorbar=True,
+                    bar_inset_start=0.01, bar_inset_width=0.008,
+                    bar_height=0.64,
+                    fig_fraction_start=0., fig_fraction=1.,
+                    color=None,
+                    name=None):
+    """
+    time-frequency representation of the signal "key" over tlim:
+        modulus of its wavelet transform (Morlet, physion.utils.wavelet.my_cwt),
+        averaged over the channels
+
+    key: "LFP", "MUA" (read in the file) or a quantity built in data
+            with the same shape (channels, time), e.g. "pLFP"
+    channels: indices among the selected channels of "key"
+            (data.selected_series_channels, i.e. the rows of data.<key>),
+            None: all of them
+    freqs: frequencies (Hz), one row of the image each (equally spaced rows)
+    normalization: None (amplitude, in the units of the signal)
+                   or "per-freq" (each frequency divided by its mean over tlim)
+    smoothing: width (s) of the gaussian smoothing of the spectrogram
+            along time (0: none)
+    colorbar: color scale bar of the amplitude, on the right of the plot,
+            from its min to its max (bar_inset_start, bar_inset_width:
+            position and width, in fraction of tlim, after tlim[1],
+            bar_height: in fraction of the panel, centered)
+    subsampling: of the signal before the wavelet transform
+            (block averages), None: to ~8 samples per period of max(freqs)
+    the signal is read beyond tlim (by the decay of the slowest wavelet)
+        to avoid edge effects
+    """
+    if color is None:
+        color = dv_tools.default_color()
+    freqs = np.asarray(freqs, dtype=float)
+
+    # padding to avoid the edge effects of the wavelet transform
+    pad = Morlet_Wavelet_Decay(freqs.min())
+
+    if (key in data.nwbfile.processing) and\
+            (key in data.nwbfile.processing[key].data_interfaces):
+        series = data.nwbfile.processing[key].data_interfaces[key]
+        if series.timestamps is not None:
+            t_all = series.timestamps[:]
+        else:
+            t_all = series.starting_time+np.arange(series.data.shape[0])/series.rate
+        indices, _ = data.selected_series_channels(key)
+        if channels is not None:
+            indices = indices[np.asarray(channels)]
+        i1, i2 = np.searchsorted(t_all, [tlim[0]-pad, tlim[1]+pad])
+        signals = series.data[i1:i2][:,indices] # (time, channels)
+    else:
+        # quantity built in data, e.g. "pLFP"
+        if not hasattr(data, key):
+            getattr(data, 'build_%s' % key)()
+        t_all = getattr(data, 't_%s' % key)
+        Y = getattr(data, key)
+        if channels is not None:
+            Y = Y[np.asarray(channels),:]
+        i1, i2 = np.searchsorted(t_all, [tlim[0]-pad, tlim[1]+pad])
+        signals = Y[:,i1:i2].T
+    t = t_all[i1:i2]
+
+    dt = np.median(np.diff(t))
+    if subsampling is None:
+        subsampling = max([1, int(1./(8.*freqs.max()*dt))])
+    if subsampling>1:
+        # block averages (simple anti-aliasing)
+        n = (len(t)//subsampling)*subsampling
+        signals = signals[:n].reshape(n//subsampling, subsampling, -1).mean(axis=1)
+        t = t[:n].reshape(n//subsampling, subsampling).mean(axis=1)
+        dt *= subsampling
+
+    # modulus of the wavelet transform, averaged over channels
+    amplitude = np.zeros((len(freqs), len(t)))
+    for i in range(signals.shape[1]):
+        amplitude += np.abs(my_cwt(signals[:,i], freqs, dt))
+    amplitude /= max([signals.shape[1], 1])
+
+    # temporal smoothing (before restricting to tlim: no edge effect)
+    if smoothing>0:
+        amplitude = gaussian_filter1d(amplitude, smoothing/dt,
+                                      axis=1, mode='nearest')
+
+    # restricted to tlim
+    cond = (t>=tlim[0]) & (t<=tlim[1])
+    t, amplitude = t[cond], amplitude[:,cond]
+
+    if normalization=='per-freq':
+        amplitude /= amplitude.mean(axis=1, keepdims=True)
+
+    # one row per frequency, low frequencies at the bottom
+    y = fig_fraction_start+fig_fraction*np.arange(len(freqs)+1)/len(freqs)
+    im = ax.pcolormesh(np.concatenate([t-dt/2., [t[-1]+dt/2.]]), y, amplitude,
+                       cmap=cmap, shading='flat', rasterized=True)
+
+    if colorbar:
+        # (data coordinates: follows the final limits of the plot)
+        T = tlim[1]-tlim[0]
+        axb = ax.inset_axes([tlim[1]+bar_inset_start*T,
+                             fig_fraction_start+(1-bar_height)/2.*fig_fraction,
+                             bar_inset_width*T, bar_height*fig_fraction],
+                            transform=ax.transData)
+        cb = plt.colorbar(im, cax=axb)
+        cb.set_ticks([])
+        cb.outline.set_visible(False)
+        # min and max values above and below the bar (as add_CaImagingRaster)
+        unit = 'x' if normalization=='per-freq' else '$\\mu$V'
+        axb.annotate('%.3g%s' % (amplitude.max(), unit), (0.5, 1.02),
+                     xycoords='axes fraction', ha='center', va='bottom',
+                     fontsize=5, color=color)
+        axb.annotate('%.3g%s' % (amplitude.min(), unit), (0.5, -0.02),
+                     xycoords='axes fraction', ha='center', va='top',
+                     fontsize=5, color=color)
+
+    # frequency range
+    for f, ypos, va in zip([freqs[0], freqs[-1]], [y[0], y[-1]], ['bottom', 'top']):
+        ax.annotate('%gHz ' % float('%.2g' % f), (dv_tools.shifted_start(tlim), ypos),
+                    xycoords='data', color=color, ha='right', va=va, fontsize=6)
+
+    # name on the right (after the colorbar)
+    name = '%s spectro.' % key if name is None else name
+    if colorbar:
+        ax.annotate(' '+name,
+                    (tlim[1]+(bar_inset_start+bar_inset_width)*(tlim[1]-tlim[0]),
+                     fig_fraction_start+fig_fraction/2.),
+                    xycoords='data', color=color, va='center',
+                    annotation_clip=False)
+    else:
+        dv_tools.add_name_annotation(data, ax, name,
+                tlim, fig_fraction, fig_fraction_start, color=color)

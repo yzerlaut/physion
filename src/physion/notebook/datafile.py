@@ -189,7 +189,7 @@ def single_recording_summary(filename, notebook_folder,
     if redo_figs and len(get_settings())>0:
         fig = plt.figure(figsize=(5.4, 9.8))
         ax = fig.add_axes([.1, .02, .77, .98]) # [left, bottom, width, height]
-        plot_raw(data,
+        plot_raw(data, bottom_up=True,
                  tlim=data.tlim,
                  settings=get_settings(subsampling_factor=20),
                  ax=ax)
@@ -205,7 +205,7 @@ def single_recording_summary(filename, notebook_folder,
         if redo_figs and len(get_settings(with_visual_stim=True))>0:
             fig = plt.figure(figsize=(5.4, 8.1))
             ax = fig.add_axes([.1, .001, .77, .926]) # [left, bottom, width, height]
-            plot_raw(data,
+            plot_raw(data, bottom_up=True,
                      tlim=[t0, t0+60],
                      settings=get_settings(with_visual_stim=True),
                      ax=ax)

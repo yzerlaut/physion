@@ -68,27 +68,28 @@ pprint.pprint(settings)
 # ## Full view
 
 # %%
-settings = {'photodiode': {'fig_fraction': 0.5,
-                           'subsampling': 100,
-                           'color': 'grey'},
-            # overlay of the stim periods (no fig_fraction: no panel),
-            #   no stim pictures over the full recording
-            'visual_stim': {'color': 'grey',
-                            'with_screen_inset': False},
-            'running': {'fig_fraction': 1,
-                           'subsampling': 1,
-                           'color': '#1f77b4'},
-            'facemotion': {'fig_fraction': 1,
-                           'subsampling': 1,
-                           'color': 'purple'},
-            'pupil': {'fig_fraction': 2,
-                      'subsampling': 1,
-                      'color': '#d62728'},
-             'CaImaging': {'fig_fraction': 10,
+# panels from the top
+settings = {'CaImaging': {'fig_fraction': 10,
                            'subsampling': 1,
                            'subquantity': 'dF/F',
                            'roiIndices': np.random.choice(np.arange(data.nROIs), np.min([20,data.nROIs]), replace=False),
-                           'color': '#2ca02c'}
+                           'color': '#2ca02c'},
+            'pupil': {'fig_fraction': 2,
+                      'subsampling': 1,
+                      'color': '#d62728'},
+            'facemotion': {'fig_fraction': 1,
+                           'subsampling': 1,
+                           'color': 'purple'},
+            'running': {'fig_fraction': 1,
+                           'subsampling': 1,
+                           'color': '#1f77b4'},
+            'photodiode': {'fig_fraction': 0.5,
+                           'subsampling': 100,
+                           'color': 'grey'},
+            # overlay of the stim periods (no panel),
+            #   no stim pictures over the full recording
+            'visual_stim': {'color': 'grey',
+                            'with_screen_inset': False},
            }
 fig, AX = \
     plot_raw(data, 

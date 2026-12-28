@@ -156,6 +156,58 @@ def add_opto(data, tlim, ax,
         ax.annotate(' '+name, (tlim[1], 1.), color=color, xycoords='data')
 
 
+def add_intervals(data, tlim, ax,
+                  tlims=[],
+                  labels=None,
+                  colors='tab:orange',
+                  alphas=0.2,
+                  fontsize=6,
+                  label_y=1.06,
+                  color=None, alpha=None,
+                  **kwargs):
+    """
+    overlay of arbitrary time intervals over the whole plot
+        (from the bottom to the top, no panel of its own, as add_opto)
+
+        settings['intervals'] = {
+            'tlims': [[10,20], [30,40], [50,60]],
+            'labels': ['interval 1', 'interval 2', 'interval 3'],
+            'colors': 'tab:orange',  # or a list: one color per interval
+            'alphas': 0.5,           # or a list: one alpha per interval
+        }
+
+    tlims: list of [start, stop] times (s)
+    labels: list of labels (one per interval, None or '' for no label),
+            written above the plot, centered on the intervals (None: no labels)
+    label_y: height of the labels (1: top of the plot)
+    colors, alphas: a single value for all intervals or a list (one per interval)
+    color, alpha: same as colors, alphas (single value)
+    kwargs: ignored (e.g. fig_fraction)
+    """
+    n = len(tlims)
+
+    def per_interval(value):
+        if isinstance(value, (list, tuple, np.ndarray)):
+            if len(value)!=n:
+                raise ValueError(' %i values for %i intervals: %s' % (len(value), n, value))
+            return list(value)
+        return [value]*n
+
+    colors = per_interval(colors if color is None else color)
+    alphas = per_interval(alphas if alpha is None else alpha)
+    labels = per_interval(labels)
+
+    for (t0, t1), c, a, label in zip(tlims, colors, alphas, labels):
+        if (t1>=tlim[0]) and (t0<=tlim[1]):
+            t0, t1 = max([t0, tlim[0]]), min([t1, tlim[1]])
+            ax.axvspan(t0, t1, ymin=0, ymax=1,
+                       lw=0, alpha=a, color=c, zorder=0)
+            if label:
+                ax.annotate(label, (.5*(t0+t1), label_y), xycoords='data',
+                            color=c, va='bottom', ha='center', fontsize=fontsize,
+                            annotation_clip=False)
+
+
 def add_visual_stim(data, tlim, ax,
                    size=0.1,
                    with_screen_inset=True,
@@ -296,10 +348,22 @@ default_options = {
         'fig_fraction':2, 
         'subsampling':10,
         },
+    'spectrogram':{ # not a modality: in the default settings if LFP
+        'key':'LFP',
+        'channels':None, # None: all (selected) channels
+        'freqs':np.linspace(0.5, 20, 20),
+        'cmap':None,
+        'smoothing':0, # (s) gaussian smoothing along time
+        'fig_fraction':2, # as the spikes
+        },
     'visual_stim':{ # overlay over the whole plot: no fig_fraction
         'color':None, # default color of the style
         },
 }
+
+
+# keys drawn over the whole plot (no panel of their own)
+OVERLAYS = ['visual_stim', 'opto', 'intervals']
 
 
 def find_default_plot_settings(data, 
@@ -312,11 +376,13 @@ def find_default_plot_settings(data,
     keys: list of the quantities to plot, e.g.
             ['LFP', 'pLFP', 'MUA', 'spikes', 'running', 'pupil'],
           None: all the modalities of the file (+ pLFP if built),
-                with both the raster ("spikes") and the rate ("rate")
+                with both the raster ("spikes") and the rate ("rate"),
+                and the spectrogram of the LFP (just below the LFP)
         -- panels in the order of the list: first one at the top,
            "spikes": raster of the spikes, "rate": mean firing rate of the units,
            quantities not available in the file are skipped --
-          None: panels in the default order (the order of MODALITIES)
+          None: panels in the default order (MODALITIES, from the bottom)
+    returns the settings for plot: first key = top panel
     """
     settings = {}
 
@@ -327,7 +393,8 @@ def find_default_plot_settings(data,
                 ('firing' not in available):
             available.append('firing')
         for key in keys:
-            if (key not in available) and (key not in ['spikes', 'rate', 'pLFP']):
+            if (key not in available) and\
+                    (key not in ['spikes', 'rate', 'pLFP', 'spectrogram']):
                 print(' [!!] "%s" not available, not plotted [!!]' % key)
         # (the single units, "firing" modality, give "spikes" and "rate")
         available = [key for key in available if\
@@ -388,16 +455,30 @@ def find_default_plot_settings(data,
             settings['pLFP'] = dict(default_options['pLFP'])
             settings = {k:settings[k] for k in order}
 
+    # spectrogram of the LFP (not a modality of the file):
+    #    if requested, or by default (just below the LFP)
+    if (keys is None) or ('spectrogram' in keys):
+        if data.has_LFP():
+            order = list(settings.keys())
+            i = order.index('LFP') if 'LFP' in order else len(order)
+            order.insert(i, 'spectrogram')
+            settings['spectrogram'] = dict(default_options['spectrogram'])
+            settings = {k:settings[k] for k in order}
+        elif keys is not None:
+            print(' [!!] "spectrogram" not available (no LFP), not plotted [!!]')
+
     if keys is not None:
-        # order of the list, from the top (the first panel of
-        #   the settings is at the bottom of the plot)
+        # order of the list (first key = top panel)
         panels = {'dFoF':['CaImaging', 'CaImagingRaster']}
         order = []
         for key in keys:
             for panel in panels.get(key, [key]):
                 if (panel in settings) and (panel not in order):
                     order.append(panel)
-        settings = {k:settings[k] for k in order[::-1]}
+        settings = {k:settings[k] for k in order}
+    else:
+        # built from the bottom panel up (MODALITIES order) -> top first
+        settings = dict(reversed(list(settings.items())))
 
     return settings
 
@@ -411,17 +492,28 @@ def plot(data,
          grey=False, 
          black=False, 
          grey_co=[], 
-         black_co=[]): #, 
- 
+         black_co=[],
+         bottom_up=False):
+    """
+    raw data plot: one panel per key of "settings" (see default_options)
+        panels stacked from the top: the first key of the settings is the top panel
+        (bottom_up=True: the first key is the bottom panel, former convention)
+        overlays (OVERLAYS: "visual_stim", "opto", "intervals") have no panel
+    """
     if ax is None:
         fig, ax = pt.figure(**fig_args)
     else:
         fig = None
 
-    # panels: the settings with a "fig_fraction"
-    #    (the others are overlays, "visual_stim" and "opto" always are)
-    panels = [key for key in settings if ('fig_fraction' in settings[key])\
-                                    and (key not in ['visual_stim', 'opto'])]
+    # panels: all but the overlays ("visual_stim", "opto", "intervals"),
+    #    with the default size of the key if no "fig_fraction" is given
+    panels = [key for key in settings if key not in OVERLAYS]
+    if not bottom_up:
+        panels = panels[::-1] # (positions computed from the bottom)
+    for key in panels:
+        if 'fig_fraction' not in settings[key]:
+            settings[key]['fig_fraction'] = \
+                default_options[key]['fig_fraction'] if key in default_options else 1
 
     fig_fraction_full, fstart = \
             np.sum([settings[key]['fig_fraction']\

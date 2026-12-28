@@ -37,17 +37,18 @@ data.build_dFoF(neuropil_correction_factor=0.9,
 # %%
 from physion.dataviz.raw import plot
 
+# panels from the top (overlays, e.g. visual_stim, anywhere)
 settings = {\
- 'running': {'fig_fraction': 1, 'subsampling': 1, 'color': '#1f77b4'},
- 'facemotion': {'fig_fraction': 1, 'subsampling': 1, 'color': 'purple'},
-#  'gaze': {'fig_fraction': 0.5, 'subsampling': 1, 'color': '#ff7f0e'},
- 'pupil': {'fig_fraction': 1, 'subsampling': 1, 'color': '#d62728'},
+ 'CaImagingRaster': {'fig_fraction': 2, 'subsampling': 1,
+  'roiIndices': 'all', 'normalization': 'per-line', 'subquantity': 'dF/F'},
  'CaImaging': {'fig_fraction': 4, 'subsampling': 1, 'subquantity': 'dFoF',
   'color': '#2ca02c',
   'roiIndices': np.random.choice(np.arange(data.nROIs), 10)},
- 'CaImagingRaster': {'fig_fraction': 2, 'subsampling': 1,
-  'roiIndices': 'all', 'normalization': 'per-line', 'subquantity': 'dF/F'},
- 'visual_stim': {'fig_fraction': 0.2, 'color': 'black'}}
+ 'pupil': {'fig_fraction': 1, 'subsampling': 1, 'color': '#d62728'},
+#  'gaze': {'fig_fraction': 0.5, 'subsampling': 1, 'color': '#ff7f0e'},
+ 'facemotion': {'fig_fraction': 1, 'subsampling': 1, 'color': 'purple'},
+ 'running': {'fig_fraction': 1, 'subsampling': 1, 'color': '#1f77b4'},
+ 'visual_stim': {'color': 'black'}}
 plot(data, tlim=[100,250], 
      settings=settings)
 
