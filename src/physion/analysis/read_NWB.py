@@ -16,6 +16,7 @@ MODALITIES = [\
         'photodiode',
         'visual_stim',
         'pupil',
+        'gaze',
         'facemotion',
         'running',
         'opto',

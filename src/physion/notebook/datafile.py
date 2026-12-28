@@ -153,9 +153,8 @@ def single_recording_summary(filename, notebook_folder,
                                     'subsampling': 2*subsampling_factor,
                                     'color': '#d62728'}
         if data.has_opto():
-            settings['opto'] = {'fig_fraction': 0.8,
-                                'subsampling': 10*subsampling_factor,
-                                'color': 'blue'}
+            # overlay of the opto periods (no panel)
+            settings['opto'] = {'color': 'blue'}
 
         if data.has_LFP():
             settings['LFP'] = {'fig_fraction': 4,

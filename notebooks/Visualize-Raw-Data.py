@@ -68,7 +68,14 @@ pprint.pprint(settings)
 # ## Full view
 
 # %%
-settings = {'running': {'fig_fraction': 1,
+settings = {'photodiode': {'fig_fraction': 0.5,
+                           'subsampling': 100,
+                           'color': 'grey'},
+            # overlay of the stim periods (no fig_fraction: no panel),
+            #   no stim pictures over the full recording
+            'visual_stim': {'color': 'grey',
+                            'with_screen_inset': False},
+            'running': {'fig_fraction': 1,
                            'subsampling': 1,
                            'color': '#1f77b4'},
             'facemotion': {'fig_fraction': 1,

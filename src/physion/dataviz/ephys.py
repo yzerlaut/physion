@@ -64,7 +64,7 @@ def show_waveforms(data,
     return fig, ax 
 
 def add_spikes(data, tlim, ax,
-            fig_fraction_start=0., fig_fraction=1., color='k',
+            fig_fraction_start=0., fig_fraction=1., color=None,
             ms=0.2,
             name='spikes'):
     """
@@ -74,6 +74,9 @@ def add_spikes(data, tlim, ax,
 
     the raster is rasterized (for light vector graphics with many spikes)
     """
+    if color is None:
+        color = dv_tools.default_color()
+
     units = data.selected_units
 
     if not hasattr(data, 'depth_units'):
@@ -104,39 +107,73 @@ def add_spikes(data, tlim, ax,
             fig_fraction, fig_fraction_start, color=color)
 
 
-def add_electrical_series(data, key, tlim, ax,
-                          fig_fraction_start=0., fig_fraction=1., 
-                          vicinity_factor=1.2, 
-                          smoothing=5,
-                          subsampling=2, 
-                          scale=20,
-                          color='tab:blue',
-                          nTraces=4,
-                          scale_side='left',
-                          name=None):
+def add_rate(data, tlim, ax,
+               fig_fraction_start=0., fig_fraction=1.,
+               dt=10e-3,
+               smoothing=50e-3,
+               scale=2,
+               color=None,
+               scale_side='left',
+               name='rate'):
     """
-    electrical series "key" ("LFP" or "MUA") of the selected channels, 
-        averaged over "nTraces" groups of neighboring channels 
+    mean firing rate (Hz) over the selected units (data.selected_units)
+        (not data.firing: computed from the spike times, within tlim)
+
+    from the spike times of the file: histogram in bins of "dt" (s),
+        gaussian smoothing of width "smoothing" (s, 0: none)
+    scale: scale bar (in Hz)
+    """
+    if color is None:
+        color = dv_tools.default_color()
+
+    units = data.selected_units
+    edges = np.arange(tlim[0], tlim[1]+dt, dt)
+    t = .5*(edges[1:]+edges[:-1])
+
+    counts = np.zeros(len(t))
+    for unit in units:
+        spikes = np.array(data.nwbfile.units['spike_times'][unit])
+        counts += np.histogram(spikes, bins=edges)[0]
+    rate = counts/max([len(units), 1])/dt # Hz, mean over units
+
+    if smoothing>0:
+        rate = gaussian_filter1d(rate, smoothing/dt, mode='nearest')
+
+    dv_tools.plot_scaled_signal(data, ax, t, rate, tlim, scale,
+                                ax_fraction_extent=fig_fraction,
+                                ax_fraction_start=fig_fraction_start,
+                                color=color,
+                                scale_side=scale_side,
+                                scale_unit_string='%.0fHz')
+
+    # name on the right (as "spikes"): the panel is too thin
+    #   for a rotated name next to the scale bar
+    dv_tools.add_name_annotation(data, ax, name,
+            tlim, fig_fraction, fig_fraction_start, color=color)
+
+
+def plot_depth_bands(data, ax, t, signals, rows, depths, tlim, name,
+                     fig_fraction_start=0., fig_fraction=1.,
+                     vicinity_factor=1.2,
+                     smoothing=5,
+                     scale=20,
+                     color='tab:blue',
+                     nTraces=4,
+                     scale_side='left'):
+    """
+    signals (time, channels) of the channels at "rows" of the electrodes table,
+        averaged over "nTraces" groups of neighboring channels
         (ordered by depth, top of the probe at the top)
 
-    smoothing: Gaussian smoothing (in samples, after subsampling)
+    depths: depth of the channels (um), None if not available
+    smoothing: Gaussian smoothing (in samples)
     scale: scale bar (in uV)
     """
-    series = data.nwbfile.processing[key].data_interfaces[key]
-
-    i1, i2 = dv_tools.convert_times_to_indices(*tlim, series)
-
-    t = dv_tools.convert_index_to_time(range(i1,i2), series)[::subsampling]
-
-    # channels of the selection, ordered from the top to the bottom of the probe
-    indices, rows = data.selected_series_channels(key)
-    depths = data.depth_of_electrodes(rows, key)
     if depths is not None:
-        indices, depths = indices[np.argsort(depths)], np.sort(depths)
+        order = np.argsort(depths)
+        signals, rows, depths = signals[:,order], rows[order], depths[order]
 
-    # subsampled reading of all the channels (h5 file), then the selected ones
-    signals = series.data[i1:i2:subsampling][:,indices]
-    groups = np.array_split(np.arange(len(indices)), nTraces)
+    groups = np.array_split(np.arange(len(rows)), nTraces)
 
     for n, group in enumerate(groups):
 
@@ -162,9 +199,52 @@ def add_electrical_series(data, key, tlim, ax,
         ax.annotate(' '+label, (tlim[1], ypos+fig_fraction/nTraces/2.),
                     xycoords='data', color=color, va='center', fontsize=6)
 
-    dv_tools.add_name_annotation(data, ax, key if name is None else name, 
-            tlim, fig_fraction, fig_fraction_start, color=color, 
+    # (trailing new line: the rotated name away from the scale bars)
+    dv_tools.add_name_annotation(data, ax, name+'\n',
+            tlim, fig_fraction, fig_fraction_start, color=color,
             rotation=90, side='left')
+
+
+def add_electrical_series(data, key, tlim, ax,
+                          fig_fraction_start=0., fig_fraction=1., 
+                          vicinity_factor=1.2, 
+                          smoothing=5,
+                          subsampling=2, 
+                          scale=20,
+                          color='tab:blue',
+                          nTraces=4,
+                          scale_side='left',
+                          name=None):
+    """
+    electrical series "key" ("LFP" or "MUA") of the selected channels, 
+        averaged over "nTraces" groups of neighboring channels 
+        (ordered by depth, top of the probe at the top)
+
+    read from the file (does not need data.LFP / data.MUA to be built)
+
+    smoothing: Gaussian smoothing (in samples, after subsampling)
+    scale: scale bar (in uV)
+    """
+    series = data.nwbfile.processing[key].data_interfaces[key]
+
+    i1, i2 = dv_tools.convert_times_to_indices(*tlim, series)
+
+    t = dv_tools.convert_index_to_time(range(i1,i2), series)[::subsampling]
+
+    # channels of the selection
+    indices, rows = data.selected_series_channels(key)
+    depths = data.depth_of_electrodes(rows, key)
+
+    # subsampled reading of all the channels (h5 file), then the selected ones
+    signals = series.data[i1:i2:subsampling][:,indices]
+
+    plot_depth_bands(data, ax, t, signals, rows, depths, tlim,
+                     key if name is None else name,
+                     fig_fraction_start=fig_fraction_start,
+                     fig_fraction=fig_fraction,
+                     vicinity_factor=vicinity_factor,
+                     smoothing=smoothing, scale=scale, color=color,
+                     nTraces=nTraces, scale_side=scale_side)
 
 
 def add_MUA(data, tlim, ax,
@@ -173,7 +253,7 @@ def add_MUA(data, tlim, ax,
             smoothing=5,
             subsampling=2, 
             scale=20,
-            color='tab:blue',
+            color='#3b48cc',
             nTraces=4,
             scale_side='left',
             name='MUA'):
@@ -206,3 +286,37 @@ def add_LFP(data, tlim, ax,
                           smoothing=smoothing, subsampling=subsampling, 
                           scale=scale, color=color, nTraces=nTraces, 
                           scale_side=scale_side, name=name)
+
+
+def add_pLFP(data, tlim, ax,
+             fig_fraction_start=0., fig_fraction=1., 
+             vicinity_factor=1.2, 
+             smoothing=5,
+             subsampling=10, 
+             scale=50,
+             color='tab:brown',
+             nTraces=4,
+             scale_side='left',
+             name='pLFP'):
+    """
+    pLFP in depth bands (see plot_depth_bands)
+
+    uses data.pLFP (built with data.build_pLFP(), with its default
+        parameters if not built yet): its frequency band and smoothing
+    """
+    if not hasattr(data, 'pLFP'):
+        data.build_pLFP()
+
+    i1, i2 = np.searchsorted(data.t_pLFP, tlim)
+    t = data.t_pLFP[i1:i2:subsampling]
+    signals = data.pLFP[:,i1:i2:subsampling].T
+
+    plot_depth_bands(data, ax, t, signals,
+                     np.asarray(data.channels_pLFP),
+                     None if data.depth_pLFP is None else np.asarray(data.depth_pLFP),
+                     tlim, name,
+                     fig_fraction_start=fig_fraction_start,
+                     fig_fraction=fig_fraction,
+                     vicinity_factor=vicinity_factor,
+                     smoothing=smoothing, scale=scale, color=color,
+                     nTraces=nTraces, scale_side=scale_side)

@@ -13,15 +13,7 @@ def opto_periods(data):
     (start, stop) times of the periods where the opto is on
         (the digital signal is > 0), computed once per data file
     """
-    if getattr(data, '_opto_periods', None) is None:
-        data.build_opto(verbose=False)
-        on = (np.asarray(data.opto).flatten()>0).astype(int)
-        t = np.asarray(data.t_opto).flatten()
-        # 0->1 and 1->0 transitions (opto on at the start / at the end included)
-        changes = np.diff(np.concatenate([[0], on, [0]]))
-        istart, istop = np.flatnonzero(changes==1), np.flatnonzero(changes==-1)
-        data._opto_periods = (t[istart], t[np.clip(istop, 0, len(t)-1)])
-    return data._opto_periods
+    return data.opto_periods()
 
 
 def raw_data_plot(self, tzoom):

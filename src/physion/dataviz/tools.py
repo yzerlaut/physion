@@ -1,8 +1,10 @@
 import os, sys, pathlib
 import numpy as np
 import matplotlib.pylab as plt
-plt.style.use(os.path.join(pathlib.Path(__file__).resolve().parents[1],\
-                'utils', 'matplotlib_style.mplstyle'))
+
+def default_color():
+    """ foreground color of the current style (black, or light grey with 'dark') """
+    return plt.rcParams['text.color']
 
 #############################################
 ##           Matplotlib Display      ########
@@ -12,7 +14,9 @@ def add_name_annotation(data,
                         ax,
                         name,
                         tlim, ax_fraction_extent, ax_fraction_start,
-                        color='k', rotation=0, side='right'):
+                        color=None, rotation=0, side='right'):
+    if color is None:
+        color = default_color()
     if side=='right':
         ax.annotate(' '+name,
                 (tlim[1], ax_fraction_extent/2.+ax_fraction_start),

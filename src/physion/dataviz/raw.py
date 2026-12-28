@@ -1,5 +1,5 @@
 # general modules
-import pynwb, os, sys, pathlib, itertools
+import pynwb, os, sys, pathlib, itertools, warnings
 import numpy as np
 import matplotlib.pylab as plt
 
@@ -98,7 +98,7 @@ def add_gaze(data, tlim, ax,
     i1, i2 = dv_tools.convert_times_to_indices(*tlim,
             data.nwbfile.processing['Pupil'].data_interfaces['cx'])
 
-    x, y = data.t_pupil[i1:i2][::subsampling], data.gaze_movement[i1:i2][::subsampling]
+    x, y = data.t_gaze[i1:i2][::subsampling], data.gaze[i1:i2][::subsampling]
 
     dv_tools.plot_scaled_signal(data,ax, x, y, tlim, gaze_scale_bar,
                                 ax_fraction_extent=fig_fraction,
@@ -134,33 +134,44 @@ def add_facemotion(data, tlim, ax,
             fig_fraction, fig_fraction_start, color=color)
 
 def add_opto(data, tlim, ax,
-            scale_side='left',
-            fig_fraction_start=0., 
-            fig_fraction=1., 
-            subsampling=5, 
-            color='tab:blue', 
-            name='LED'):
+             color='blue', alpha=0.1,
+             name=None,
+             **kwargs):
+    """
+    overlay of the periods of optogenetic stimulation over the whole plot
+        (from the bottom to the top, no panel of its own, as add_visual_stim)
+        periods: when the LED signal is on (see data.opto_periods)
 
-    i1, i2 = dv_tools.convert_times_to_indices(*tlim,
-                        data.nwbfile.stimulus['OptogeneticSeries'])
+    name: label at the top right (None: no label)
+    kwargs: ignored (fig_fraction, subsampling, ... of older settings)
+    """
+    t_on, t_off = data.opto_periods()
+    visible = (t_off>=tlim[0]) & (t_on<=tlim[1])
 
-    t = dv_tools.convert_index_to_time(range(i1,i2),
-            data.nwbfile.stimulus['OptogeneticSeries'])[::subsampling]
+    for t0, t1 in zip(t_on[visible], t_off[visible]):
+        ax.axvspan(max([t0, tlim[0]]), min([t1, tlim[1]]), ymin=0, ymax=1,
+                   lw=0, alpha=alpha, color=color, zorder=0)
 
-    y = data.nwbfile.stimulus['OptogeneticSeries'].data[i1:i2][::subsampling]
-
-    ax.fill_between(t, fig_fraction_start+0*t+.1*fig_fraction, 
-                    fig_fraction_start+(.1+.8*y)*fig_fraction,
-                    color=color, lw=0)
-
-    dv_tools.add_name_annotation(data, ax, name, tlim,
-            fig_fraction, fig_fraction_start, color=color)
+    if name is not None:
+        ax.annotate(' '+name, (tlim[1], 1.), color=color, xycoords='data')
 
 
 def add_visual_stim(data, tlim, ax,
-                   fig_fraction_start=0., fig_fraction=0.05, size=0.1,
+                   size=0.1,
                    with_screen_inset=True,
-                   color='k', name='visual stim.'):
+                   color=None, alpha=0.1,
+                   name=None,
+                   fig_fraction_start=None, fig_fraction=None):
+    """
+    overlay of the periods of visual stimulation over the whole plot
+        (from the bottom to the top, no panel of its own),
+        and the stimulus pictures above the plot (with_screen_inset)
+
+    name: label at the top right (None: no label)
+    fig_fraction_start, fig_fraction: ignored (kept for older settings)
+    """
+    if color is None:
+        color = dv_tools.default_color()
 
     if with_screen_inset and (data.visual_stim is None):
         try:
@@ -177,24 +188,28 @@ def add_visual_stim(data, tlim, ax,
     cond = (data.nwbfile.stimulus['time_start_realigned'].data[:,0]<tlim[1]) &\
         (data.nwbfile.stimulus['time_stop_realigned'].data[:,0]>tlim[0])
 
-    ylevel = fig_fraction_start+fig_fraction/2.
-
     for i in np.arange(data.nwbfile.stimulus['time_start_realigned'].num_samples)[cond]:
 
         tstart = max([tlim[0], data.nwbfile.stimulus['time_start_realigned'].data[i,0]])
         tstop = min([tlim[1], data.nwbfile.stimulus['time_stop_realigned'].data[i,0]])
-        # ax.plot([tstart, tstop], [ylevel, ylevel], color=color)
-        ax.fill_between([tstart, tstop], [0,0], np.zeros(2)+ylevel,
-                        lw=0, alpha=0.05, color=color)
+        ax.axvspan(tstart, tstop, ymin=0, ymax=1,
+                   lw=0, alpha=alpha, color=color, zorder=0)
 
         if with_screen_inset:
             axi = ax.inset_axes([tstart, 1.01, (tstop-tstart), size],\
                                 transform=ax.transData)
             axi.axis('equal')
-            data.visual_stim.plot_stim_picture(i, ax=axi)
+            try:
+                data.visual_stim.plot_stim_picture(i, ax=axi)
+            except Exception as be:
+                # e.g. stimulus images neither on disk nor in the NWB file
+                #   --> no stim pictures, only the stim intervals
+                axi.remove()
+                warnings.warn(' stim picture could not be drawn, no stim pictures:\n%s' % be)
+                with_screen_inset = False
 
-    ax.annotate(' '+name, (tlim[1], fig_fraction+fig_fraction_start),\
-                color=color, xycoords='data')
+    if name is not None:
+        ax.annotate(' '+name, (tlim[1], 1.), color=color, xycoords='data')
 
 
 def show_visual_stim(data, tlim,
@@ -229,10 +244,8 @@ default_options = {
         'fig_fraction':0.5, 
         'subsampling':100,
         },
-    'opto':{
+    'opto':{ # overlay over the whole plot: no fig_fraction
         'color':'blue', 
-        'fig_fraction':0.8, 
-        'subsampling':10,
         },
     'running':{
         'color':'#1f77b4',
@@ -251,7 +264,7 @@ default_options = {
         },
     'pupil':{
         'color':'#d62728',
-        'fig_fraction':2, 
+        'fig_fraction':1.4, 
         'subsampling':10,
         },
     'dFoF':{
@@ -260,32 +273,82 @@ default_options = {
         'subsampling':5,
         },
     'spikes':{
-        'color':'k',
+        'color':None, # default color of the style
         'fig_fraction':2, 
+        },
+    'rate':{
+        'color':None, # same as the spikes: default color of the style
+        'fig_fraction':1, 
+        'smoothing':50e-3, # (s) gaussian smoothing of the rate
         },
     'LFP':{
         'color':'#2ca02c',
-        'fig_fraction':4, 
-        'subsampling':10,
-        },
-    'MUA':{
-        'color':'#2ca02c',
         'fig_fraction':2, 
         'subsampling':10,
         },
-    'visual_stim':{
-        'color':'black',
-        'fig_fraction':0.5, 
+    'MUA':{
+        'color':'#3b48cc',
+        'fig_fraction':2, 
+        'subsampling':10,
+        },
+    'pLFP':{ # not a modality: in the default settings if data.pLFP is built
+        'color':'tab:brown',
+        'fig_fraction':2, 
+        'subsampling':10,
+        },
+    'visual_stim':{ # overlay over the whole plot: no fig_fraction
+        'color':None, # default color of the style
         },
 }
 
 
 def find_default_plot_settings(data, 
+                               keys=None,
                                with_subsampling=False,
                                Nmax=7):
+    """
+    default plot settings (for plot) of the modalities of the datafile
+
+    keys: list of the quantities to plot, e.g.
+            ['LFP', 'pLFP', 'MUA', 'spikes', 'running', 'pupil'],
+          None: all the modalities of the file (+ pLFP if built),
+                with both the raster ("spikes") and the rate ("rate")
+        -- panels in the order of the list: first one at the top,
+           "spikes": raster of the spikes, "rate": mean firing rate of the units,
+           quantities not available in the file are skipped --
+          None: panels in the default order (the order of MODALITIES)
+    """
     settings = {}
 
-    for key in data.available_modalities():
+    available = data.available_modalities()
+    if keys is not None:
+        units = ('spikes' in keys) or ('rate' in keys)
+        if units and data.has_spikes() and\
+                ('firing' not in available):
+            available.append('firing')
+        for key in keys:
+            if (key not in available) and (key not in ['spikes', 'rate', 'pLFP']):
+                print(' [!!] "%s" not available, not plotted [!!]' % key)
+        # (the single units, "firing" modality, give "spikes" and "rate")
+        available = [key for key in available if\
+                        (key in keys) or (key=='firing' and units)]
+
+    for key in available:
+
+        if key=='firing':
+            # single units: raster of the spikes and mean firing rate
+            #   (add_spikes and add_rate read the spike times in the file,
+            #    nothing to build -- data.firing is not used)
+            if (keys is None) or ('spikes' in keys):
+                settings['spikes'] = dict(default_options['spikes'])
+            if (keys is None) or ('rate' in keys):
+                settings['rate'] = dict(default_options['rate'])
+            continue
+
+        if key not in default_options and\
+                key not in ['rawFluo', 'neuropil', 'dFoF']:
+            # no plotting function for this modality (yet)
+            continue
 
         if not hasattr(data, key):
             getattr(data, 'build_%s' % key)()
@@ -293,7 +356,8 @@ def find_default_plot_settings(data,
         if key not in ['rawFluo', 'neuropil', 'dFoF']:
 
             # generic default plot options
-            settings[key] = default_options[key]
+            #   (a copy: plot() modifies the settings)
+            settings[key] = dict(default_options[key])
 
         elif key=='dFoF':
             # 
@@ -308,6 +372,32 @@ def find_default_plot_settings(data,
                                            roiIndices='all',
                                            normalization='per-line',
                                            subquantity='dF/F')
+
+    # pLFP (not a modality of the file): if requested or if built
+    if (keys is None and hasattr(data, 'pLFP')) or\
+            (keys is not None and 'pLFP' in keys):
+        if not data.has_LFP():
+            print(' [!!] "pLFP" not available (no LFP), not plotted [!!]')
+        else:
+            if not hasattr(data, 'pLFP'):
+                data.build_pLFP()
+            # just after the LFP
+            order = list(settings.keys())
+            i = order.index('LFP')+1 if 'LFP' in order else len(order)
+            order.insert(i, 'pLFP')
+            settings['pLFP'] = dict(default_options['pLFP'])
+            settings = {k:settings[k] for k in order}
+
+    if keys is not None:
+        # order of the list, from the top (the first panel of
+        #   the settings is at the bottom of the plot)
+        panels = {'dFoF':['CaImaging', 'CaImagingRaster']}
+        order = []
+        for key in keys:
+            for panel in panels.get(key, [key]):
+                if (panel in settings) and (panel not in order):
+                    order.append(panel)
+        settings = {k:settings[k] for k in order[::-1]}
 
     return settings
 
@@ -328,11 +418,16 @@ def plot(data,
     else:
         fig = None
 
+    # panels: the settings with a "fig_fraction"
+    #    (the others are overlays, "visual_stim" and "opto" always are)
+    panels = [key for key in settings if ('fig_fraction' in settings[key])\
+                                    and (key not in ['visual_stim', 'opto'])]
+
     fig_fraction_full, fstart = \
             np.sum([settings[key]['fig_fraction']\
-                             for key in settings]), 0
+                             for key in panels]), 0
 
-    for key in settings:
+    for key in panels:
         settings[key]['fig_fraction_start'] = fstart
         settings[key]['fig_fraction'] = settings[key]['fig_fraction']/fig_fraction_full
         fstart += settings[key]['fig_fraction']
@@ -344,9 +439,9 @@ def plot(data,
     if Tbar==0.:
         Tbar = np.max([int((tlim[1]-tlim[0])/30.), 1])
 
-    ax.plot([dv_tools.shifted_start(tlim), dv_tools.shifted_start(tlim)+Tbar], [1.,1.], lw=1, color='k')
+    ax.plot([dv_tools.shifted_start(tlim), dv_tools.shifted_start(tlim)+Tbar], [1.,1.], lw=1, color=dv_tools.default_color())
     ax.annotate((' %is' % Tbar if Tbar>=1 else  '%.1fs' % Tbar) ,
-                [dv_tools.shifted_start(tlim), 1.02], color='k')#, fontsize=9)
+                [dv_tools.shifted_start(tlim), 1.02], color=dv_tools.default_color())#, fontsize=9)
 
     ax.axis('off')
     ax.set_xlim([dv_tools.shifted_start(tlim)-0.01*(tlim[1]-tlim[0]),tlim[1]+0.01*(tlim[1]-tlim[0])])
