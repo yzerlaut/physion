@@ -458,6 +458,14 @@ def add_visual_stimulation(nwbfile, metadata, NIdaq_data, args):
                                     verbose=args.verbose)
             episode_indices = metadata['realigned_episode_indices']
 
+        # constant shift of the episode onsets (e.g. for the recordings without photodiode)
+        shift = getattr(args, 'stim_onset_shift_ms', 0.)
+        if success and (shift!=0):
+            if args.verbose:
+                print('=> Shifting the episode onsets by %+.1f ms' % shift)
+            for key in ['time_start_realigned', 'time_stop_realigned']:
+                metadata[key] = np.array(metadata[key], dtype=float)+1e-3*shift
+
         # Neuropixels recording stopped before the end of the NIdaq recording:
         #   we keep only the episodes that end before the last ephys sample
         if success and ('Neuropixels' in metadata) and metadata['Neuropixels']:
@@ -1011,6 +1019,8 @@ if __name__=='__main__':
     # or we just simply force the timestamps to the ones desired by visualStim
     parser.add_argument("--force_to_visualStimTimestamps", action="store_true")
     parser.add_argument("--reverse_photodiodeSignal", action="store_true")
+    ######## CONSTANT SHIFT OF THE EPISODE ONSETS (after the realignment), in ms ####
+    parser.add_argument("--stim_onset_shift_ms", type=float, default=0.)
     parser.add_argument("--force_recalculation_of_speed", action="store_true")
     parser.add_argument("--force_legacy_speed_calculation", action="store_true")
 
@@ -1049,6 +1059,7 @@ if __name__=='__main__':
         filename, directory = args.datafolder, os.path.dirname(args.datafolder)
         dataset, subjects, _ = read_spreadsheet(filename)
         cli_exclude_episodes, cli_max_episode = args.exclude_episodes, args.max_episode
+        cli_stim_onset_shift_ms = args.stim_onset_shift_ms
         if args.destination_folder=='':
             args.destination_folder = os.path.join(directory, 'NWBs')\
                      if os.path.isdir(os.path.join(directory, 'NWBs')) else directory
@@ -1080,11 +1091,18 @@ if __name__=='__main__':
             # episode selection (reset for each recording, to the command-line values)
             args.exclude_episodes = list(cli_exclude_episodes)
             args.max_episode = cli_max_episode
-            if ('exclude_episodes' in dataset) and (dataset['exclude_episodes'].values[i]!=''):
-                args.exclude_episodes = parse_int_list(dataset['exclude_episodes'].values[i])
+            # (empty cells are read as NaN, a single index as a number)
+            if ('exclude_episodes' in dataset) and (str(dataset['exclude_episodes'].values[i]).strip()\
+                                                        not in ['', 'nan', 'None']):
+                args.exclude_episodes = list(parse_int_list(str(dataset['exclude_episodes'].values[i])))
             if ('max_episode' in dataset) and (str(dataset['max_episode'].values[i]).strip()\
                                                    not in ['', 'nan', 'None']):
                 args.max_episode = int(float(dataset['max_episode'].values[i]))
+            # constant shift of the episode onsets (ms), empty cell: no shift
+            args.stim_onset_shift_ms = cli_stim_onset_shift_ms
+            if ('stim_onset_shift_ms' in dataset) and (str(dataset['stim_onset_shift_ms'].values[i]).strip()\
+                                                   not in ['', 'nan', 'None']):
+                args.stim_onset_shift_ms = float(dataset['stim_onset_shift_ms'].values[i])
                 
             # for Neuropix recording, getting the whole-session-level infos
             if 'Npx-Folder' in dataset and dataset['Npx-Folder'][i]!='':

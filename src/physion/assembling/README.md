@@ -40,7 +40,13 @@ See all the options with:
 ```
 python -m physion.assembling.nwb --help
 ```
-e.g. `-M` to choose the modalities, `--force_to_visualStimTimestamps` to use the protocol timing instead of the photodiode realignment, `--exclude_episodes`, ...
+e.g. `-M` to choose the modalities, `--force_to_visualStimTimestamps` to use the protocol timing instead of the photodiode realignment, `--exclude_episodes`, `--stim_onset_shift_ms`, ...
+
+When building from a `DataTable.xlsx`, these columns of the `Recordings` sheet set the options of each recording (an empty cell: the default):
+- `force_to_visualStimTimestamps` (`Yes`/`No`): protocol timing instead of the photodiode realignment (e.g. no photodiode)
+- `exclude_episodes` (e.g. `27,32` or `3-5`): episodes of the protocol left out, e.g. without photodiode pulse (otherwise the realignment shifts all the next ones)
+- `max_episode`: only the episodes before this index of the protocol
+- `stim_onset_shift_ms`: constant shift (ms) of all the episode onsets, applied after the realignment
 
 The visual stimulation is realigned from the photodiode signal. The log of the stimulus presentation (`visual-stim-frames.npy`, see the [visual stimulation documentation](../visual_stim/README.md#3c-the-presentation-log)) is also stored in the NWB file (`Visual-Stim-Frames`, `Visual-Stim-Flags`, `Visual-Stim-Square`).
 
